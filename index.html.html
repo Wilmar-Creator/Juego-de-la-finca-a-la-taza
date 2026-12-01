@@ -1,0 +1,2631 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>De la finca a la taza · Simulador 3D de Café de Especialidad</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Fraunces & Source Sans 3 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,800;1,9..144,600&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js & OrbitControls (r128 compatible) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['Source Sans 3', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            finca: {
+              900: '#132419',
+              800: '#1D3525',
+              700: '#2A4D36',
+              600: '#3B6B4B',
+              500: '#4F8A63',
+              100: '#E6F0E9',
+            },
+            cereza: {
+              700: '#8F1D24',
+              600: '#B82932',
+              500: '#DC3B45',
+              100: '#FDECEC',
+            },
+            tueste: {
+              800: '#3B2314',
+              600: '#784826',
+              500: '#B87333',
+              400: '#D99B52',
+              300: '#EBC28B',
+            },
+            pergamino: {
+              50: '#FAF6F0',
+              100: '#F3ECE0',
+              200: '#E5D8C3',
+              300: '#D1BFA1',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Source Sans 3', sans-serif;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    /* Glassmorphism HUD */
+    .glass-panel {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .dark .glass-panel {
+      background: rgba(19, 36, 25, 0.78);
+      border: 1px solid rgba(235, 194, 139, 0.22);
+      box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.65);
+    }
+    html:not(.dark) .glass-panel {
+      background: rgba(250, 246, 240, 0.84);
+      border: 1px solid rgba(120, 72, 38, 0.22);
+      box-shadow: 0 16px 40px -10px rgba(59, 35, 20, 0.18);
+    }
+
+    .glass-card {
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .dark .glass-card {
+      background: rgba(29, 53, 37, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    html:not(.dark) .glass-card {
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(120, 72, 38, 0.16);
+    }
+
+    /* Custom Scrollbar for panels */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(217, 155, 82, 0.45);
+      border-radius: 9999px;
+    }
+
+    /* 3D Hotspot Marker */
+    .hotspot-marker {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      pointer-events: auto;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+    }
+    .hotspot-marker:hover {
+      transform: translate(-50%, -50%) scale(1.14);
+      z-index: 25;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(1.75); opacity: 0; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .hotspot-pulse {
+      animation: pulseRing 2.2s infinite cubic-bezier(0.24, 0, 0.38, 1);
+    }
+
+    /* Floating toast / feedback animation */
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(14px) scale(0.95); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Drag and drop highlight */
+    .dropzone-active {
+      transform: scale(1.02);
+      border-color: #D99B52 !important;
+      box-shadow: 0 0 0 3px rgba(217, 155, 82, 0.35);
+    }
+  </style>
+</head>
+<body class="bg-finca-900 text-pergamino-50 dark:text-pergamino-50">
+
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Hotspots Layer -->
+  <div id="hotspots-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Floating Particle/Score Popups -->
+  <div id="floating-feedback-layer" class="fixed inset-0 pointer-events-none z-40 overflow-hidden"></div>
+
+  <!-- TOP HUD BAR -->
+  <header id="top-hud" class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & Stage Indicator -->
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cereza-600 to-tueste-600 flex items-center justify-center text-white shadow-md shrink-0">
+        <!-- Coffee Cherry SVG -->
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 3c2 3 4 4 7 4" stroke-linecap="round"/>
+          <circle cx="9.5" cy="14.5" r="5.5" fill="currentColor" fill-opacity="0.25"/>
+          <circle cx="15.5" cy="13.5" r="4.5" fill="currentColor" fill-opacity="0.25"/>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-serif font-bold text-sm sm:text-base leading-tight text-tueste-800 dark:text-pergamino-50">
+            De la finca a la taza
+          </h1>
+          <span id="stage-badge" class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-tueste-500/20 text-tueste-600 dark:text-tueste-300 border border-tueste-500/30">
+            Diorama 3D
+          </span>
+        </div>
+        <p id="stage-subtitle" class="text-xs text-tueste-800/75 dark:text-pergamino-200/75 hidden sm:block">
+          Cordillera Apaneca-Ilamatepec · El Salvador
+        </p>
+      </div>
+    </div>
+
+    <!-- Resource Meters (Calidad, Dinero, Reputación) -->
+    <div id="resource-meters" class="hidden glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 sm:gap-5 pointer-events-auto">
+      <!-- Calidad -->
+      <div class="flex items-center gap-2" title="Calidad en Taza (Puntaje SCA)">
+        <div class="w-7 h-7 rounded-lg bg-cereza-600/20 text-cereza-600 dark:text-cereza-500 flex items-center justify-center font-bold text-xs">
+          ★
+        </div>
+        <div>
+          <div class="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-tueste-800/70 dark:text-pergamino-200/80">
+            <span>Calidad</span>
+            <span id="val-calidad" class="font-bold text-tueste-800 dark:text-white">82 pts</span>
+          </div>
+          <div class="w-16 sm:w-24 h-1.5 bg-black/15 dark:bg-white/15 rounded-full overflow-hidden mt-0.5">
+            <div id="bar-calidad" class="h-full bg-gradient-to-r from-cereza-600 to-tueste-400 transition-all duration-500" style="width: 65%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dinero / Capital -->
+      <div class="flex items-center gap-2" title="Capital Operativo de la Finca">
+        <div class="w-7 h-7 rounded-lg bg-finca-600/20 text-finca-600 dark:text-finca-500 flex items-center justify-center font-bold text-xs">
+          $
+        </div>
+        <div>
+          <div class="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-tueste-800/70 dark:text-pergamino-200/80">
+            <span>Capital</span>
+            <span id="val-dinero" class="font-bold text-tueste-800 dark:text-white">$10,000</span>
+          </div>
+          <div class="w-16 sm:w-24 h-1.5 bg-black/15 dark:bg-white/15 rounded-full overflow-hidden mt-0.5">
+            <div id="bar-dinero" class="h-full bg-gradient-to-r from-finca-600 to-emerald-400 transition-all duration-500" style="width: 60%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reputación -->
+      <div class="flex items-center gap-2" title="Reputación Comercial y Trazabilidad">
+        <div class="w-7 h-7 rounded-lg bg-tueste-500/20 text-tueste-600 dark:text-tueste-400 flex items-center justify-center font-bold text-xs">
+          ✦
+        </div>
+        <div>
+          <div class="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-tueste-800/70 dark:text-pergamino-200/80">
+            <span>Reputación</span>
+            <span id="val-reputacion" class="font-bold text-tueste-800 dark:text-white">60%</span>
+          </div>
+          <div class="w-16 sm:w-24 h-1.5 bg-black/15 dark:bg-white/15 rounded-full overflow-hidden mt-0.5">
+            <div id="bar-reputacion" class="h-full bg-gradient-to-r from-tueste-500 to-amber-300 transition-all duration-500" style="width: 60%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Controls: Lives, Streak, Camera Views, Audio, Theme -->
+    <div class="glass-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <!-- Lives (Sacos de Cosecha) & Streak -->
+      <div id="lives-streak-box" class="hidden items-center gap-2 pr-2 border-r border-tueste-800/15 dark:border-white/15">
+        <div id="lives-container" class="flex items-center gap-1" title="Sacos de Cosecha (Vidas restantes)">
+          <!-- Filled via JS -->
+        </div>
+        <div id="streak-badge" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 text-xs font-bold" title="Racha de decisiones acertadas">
+          🔥 <span id="streak-count">0</span>
+        </div>
+      </div>
+
+      <!-- Camera Zone Quick Selector -->
+      <div class="hidden md:flex items-center gap-1 bg-black/5 dark:bg-white/5 p-1 rounded-xl">
+        <button onclick="focusCameraZone(0)" class="cam-btn px-2 py-1 rounded-lg text-xs font-semibold hover:bg-tueste-500/20 text-tueste-800 dark:text-pergamino-100 transition" title="Vista Panorámica Finca">Vista General</button>
+        <button onclick="focusCameraZone(1)" class="cam-btn px-2 py-1 rounded-lg text-xs font-semibold hover:bg-tueste-500/20 text-tueste-800 dark:text-pergamino-100 transition" title="Cafetal Volcánico">1. Cafetal</button>
+        <button onclick="focusCameraZone(2)" class="cam-btn px-2 py-1 rounded-lg text-xs font-semibold hover:bg-tueste-500/20 text-tueste-800 dark:text-pergamino-100 transition" title="Estación de Cosecha">2. Cosecha</button>
+        <button onclick="focusCameraZone(3)" class="cam-btn px-2 py-1 rounded-lg text-xs font-semibold hover:bg-tueste-500/20 text-tueste-800 dark:text-pergamino-100 transition" title="Beneficio y Camas Africanas">3. Beneficio</button>
+        <button onclick="focusCameraZone(4)" class="cam-btn px-2 py-1 rounded-lg text-xs font-semibold hover:bg-tueste-500/20 text-tueste-800 dark:text-pergamino-100 transition" title="Tostaduría y Laboratorio SCA">4. Tueste</button>
+      </div>
+
+      <!-- Audio Toggle -->
+      <button id="btn-audio" onclick="toggleAudio()" class="p-2 rounded-xl hover:bg-black/10 dark:hover:bg-white/10 text-tueste-800 dark:text-pergamino-100 transition" title="Activar/Silenciar Audio Sintetizado">
+        <svg id="icon-audio-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+        </svg>
+        <svg id="icon-audio-off" class="w-4 h-4 hidden text-cereza-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+        </svg>
+      </button>
+
+      <!-- Theme Toggle -->
+      <button id="btn-theme" onclick="toggleTheme()" class="p-2 rounded-xl hover:bg-black/10 dark:hover:bg-white/10 text-tueste-800 dark:text-pergamino-100 transition" title="Cambiar Iluminación Día / Atardecer Cafetalero">
+        <svg id="icon-sun" class="w-4 h-4 hidden dark:block text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="5"/><path stroke-linecap="round" d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+        </svg>
+        <svg id="icon-moon" class="w-4 h-4 block dark:hidden text-tueste-800" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+        </svg>
+      </button>
+
+      <!-- Return to Menu / Home -->
+      <button id="btn-home" onclick="returnToWelcome()" class="hidden p-2 rounded-xl hover:bg-black/10 dark:hover:bg-white/10 text-tueste-800 dark:text-pergamino-100 transition" title="Volver al Menú Principal">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- WELCOME SCREEN OVERLAY -->
+  <section id="welcome-screen" class="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 pointer-events-auto animate-pop text-tueste-800 dark:text-pergamino-50">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-finca-600/20 text-finca-700 dark:text-finca-500 text-xs font-bold uppercase tracking-wider mb-3">
+        <span>🌱 Simulador Agroindustrial Interactivo 3D</span>
+      </div>
+      <h2 class="font-serif text-2xl sm:text-4xl font-extrabold leading-tight mb-3">
+        De la finca a la taza: <span class="text-tueste-600 dark:text-tueste-400">Gestión de Café de Especialidad</span>
+      </h2>
+      <p class="text-sm sm:text-base text-tueste-800/80 dark:text-pergamino-200/85 leading-relaxed mb-6">
+        Asume la gerencia integral de <strong>Finca Volcán Dorado</strong> en El Salvador. Diagnostica el entorno estratégico (FODA), dirige la cosecha selectiva, controla el beneficiado y perfecciona el perfil de tueste para conquistar mercados internacionales de café de especialidad (+85 pts SCA).
+      </p>
+
+      <!-- Stage Preview Pills -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-6">
+        <div class="glass-card rounded-2xl p-3">
+          <div class="text-xs font-bold text-finca-600 dark:text-finca-500 mb-0.5">ETAPA 1</div>
+          <div class="font-serif font-bold text-sm">Diagnóstico FODA</div>
+          <div class="text-[11px] opacity-75">Análisis estratégico</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3">
+          <div class="text-xs font-bold text-cereza-600 dark:text-cereza-500 mb-0.5">ETAPA 2</div>
+          <div class="font-serif font-bold text-sm">Cosecha Selectiva</div>
+          <div class="text-[11px] opacity-75">Punto óptimo °Brix</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3">
+          <div class="text-xs font-bold text-tueste-600 dark:text-tueste-400 mb-0.5">ETAPA 3</div>
+          <div class="font-serif font-bold text-sm">Beneficio y Secado</div>
+          <div class="text-[11px] opacity-75">Honey, Lavado y Camas</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3">
+          <div class="text-xs font-bold text-amber-600 dark:text-amber-300 mb-0.5">ETAPA 4</div>
+          <div class="font-serif font-bold text-sm">Tueste y Catación</div>
+          <div class="text-[11px] opacity-75">Curva SCA y Exportación</div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button onclick="startGuidedSimulation()" class="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-cereza-600 to-tueste-600 hover:from-cereza-500 hover:to-tueste-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-cereza-700/30 transition transform hover:-translate-y-0.5 flex items-center justify-center gap-2 cursor-pointer">
+          <span>Iniciar Simulación Completa</span>
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+          </svg>
+        </button>
+        <button onclick="startFreeExploration()" class="py-3.5 px-5 rounded-2xl glass-card hover:bg-tueste-500/20 font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 cursor-pointer">
+          <span>🧭 Explorar Diorama 3D Libre</span>
+        </button>
+      </div>
+
+      <p class="text-[11px] text-center mt-4 opacity-70">
+        💡 Consejo: Arrastra con el ratón o dedo para rotar el diorama 3D, usa scroll/pellizco para acercar y haz clic en los marcadores luminosos.
+      </p>
+    </div>
+  </section>
+
+  <!-- FREE EXPLORATION HUD BAR (Bottom) -->
+  <div id="explore-hud" class="hidden fixed bottom-4 left-4 right-4 z-30 flex flex-col sm:flex-row items-center justify-between gap-3 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto flex flex-wrap items-center gap-2">
+      <span class="text-xs font-bold uppercase tracking-wider text-tueste-600 dark:text-tueste-300 mr-1">Zonas 3D:</span>
+      <button onclick="focusCameraZone(0)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-tueste-500/20 hover:bg-tueste-500/30 transition">🌄 Panorámica</button>
+      <button onclick="focusCameraZone(1)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-finca-600/20 hover:bg-finca-600/30 transition">🌿 1. Cafetal</button>
+      <button onclick="focusCameraZone(2)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-cereza-600/20 hover:bg-cereza-600/30 transition">🍒 2. Cosecha</button>
+      <button onclick="focusCameraZone(3)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-600/20 hover:bg-amber-600/30 transition">☀️ 3. Beneficio</button>
+      <button onclick="focusCameraZone(4)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-tueste-600/20 hover:bg-tueste-600/30 transition">🔥 4. Tostaduría</button>
+    </div>
+
+    <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto flex items-center gap-3">
+      <span class="text-xs opacity-80 hidden md:inline">Haz clic en los puntos 3D o inicia el reto gerencial:</span>
+      <button onclick="startGuidedSimulation()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cereza-600 to-tueste-600 text-white font-bold text-xs shadow-md hover:opacity-95 transition">
+        ▶ Iniciar Modo Simulación
+      </button>
+    </div>
+  </div>
+
+  <!-- HOTSPOT INFO MODAL -->
+  <div id="hotspot-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 animate-pop text-tueste-800 dark:text-pergamino-50">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <div>
+          <span id="hs-category" class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-tueste-500/20 text-tueste-600 dark:text-tueste-300">Ficha Técnica 3D</span>
+          <h3 id="hs-title" class="font-serif text-xl font-bold mt-1.5">Variedad Pacamara</h3>
+        </div>
+        <button onclick="closeHotspotModal()" class="p-1.5 rounded-xl hover:bg-black/10 dark:hover:bg-white/10 transition">✕</button>
+      </div>
+      <p id="hs-desc" class="text-sm leading-relaxed opacity-90 mb-4"></p>
+      <div id="hs-bonus-box" class="rounded-2xl p-3 bg-finca-600/15 border border-finca-500/30 text-xs font-semibold text-finca-700 dark:text-finca-400 mb-4 flex items-center gap-2">
+        <span>✨</span>
+        <span id="hs-bonus-text">Bonificación de inspección técnica obtenida.</span>
+      </div>
+      <button onclick="closeHotspotModal()" class="w-full py-2.5 rounded-xl bg-tueste-600 hover:bg-tueste-500 text-white font-bold text-sm transition">
+        Continuar en la Finca
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN SIMULATION WORKSPACE (Stages 1 to 4) -->
+  <main id="game-hud" class="hidden fixed inset-x-3 bottom-3 top-20 sm:top-20 z-20 pointer-events-none flex flex-col lg:flex-row items-end lg:items-stretch justify-between gap-3">
+    
+    <!-- LEFT/BOTTOM INTERACTIVE 3D MINI-TASK WIDGET (Floating Compact Card) -->
+    <aside id="mini-3d-widget" class="glass-panel rounded-2xl p-4 w-full lg:w-80 pointer-events-auto flex flex-col justify-between shrink-0 max-h-[34vh] lg:max-h-full overflow-y-auto custom-scroll text-tueste-800 dark:text-pergamino-50">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-cereza-600/20 text-cereza-600 dark:text-cereza-400">
+            Acción en Escena 3D
+          </span>
+          <span id="mini-task-status" class="text-xs font-bold text-finca-600 dark:text-finca-400">0/3</span>
+        </div>
+        <h3 id="mini-task-title" class="font-serif font-bold text-base mb-1">Inspección en el Cafetal</h3>
+        <p id="mini-task-desc" class="text-xs opacity-80 leading-relaxed mb-3">
+          Haz clic directamente sobre las cerezas rojas maduras en los cafetos 3D para verificar su grado de maduración (°Brix).
+        </p>
+      </div>
+
+      <!-- Interactive Stage Controls inside Widget -->
+      <div id="mini-task-controls" class="space-y-2.5">
+        <!-- Populated dynamically per level -->
+      </div>
+    </aside>
+
+    <!-- RIGHT MAIN DECISION / FODA PANEL -->
+    <section id="decision-panel" class="glass-panel rounded-3xl p-4 sm:p-6 w-full lg:w-[540px] xl:w-[580px] pointer-events-auto flex flex-col justify-between max-h-[56vh] lg:max-h-full overflow-y-auto custom-scroll text-tueste-800 dark:text-pergamino-50">
+      
+      <!-- LEVEL 1: FODA INTERACTIVE MATRIX -->
+      <div id="stage-1-foda" class="hidden flex-col h-full justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-finca-600 dark:text-finca-400">
+              Nivel 1 · Diagnóstico Estratégico FODA
+            </span>
+            <span id="foda-progress-text" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-tueste-500/20">
+              Tarjeta 1 de 8
+            </span>
+          </div>
+
+          <!-- Bean Progress Dots -->
+          <div id="foda-beans-bar" class="flex items-center gap-1.5 mb-3"></div>
+
+          <p class="text-xs opacity-80 mb-3">
+            Clasifica cada factor interno o externo de <strong>Finca Volcán Dorado</strong> arrastrando la tarjeta o haciendo clic en su cuadrante FODA correspondiente:
+          </p>
+
+          <!-- Active FODA Card to Classify -->
+          <div id="foda-active-card" draggable="true" class="glass-card rounded-2xl p-4 border-2 border-tueste-500/40 cursor-grab active:cursor-grabbing shadow-md mb-4 transition transform hover:scale-[1.01]">
+            <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-tueste-600 dark:text-tueste-300 mb-1">
+              <span>Factor de Diagnóstico</span>
+              <span>⇅ Arrastra o elige abajo</span>
+            </div>
+            <p id="foda-card-text" class="font-serif font-semibold text-sm sm:text-base leading-snug">
+              Suelos volcánicos ricos en minerales a 1,550 m s.n.m. con microclima fresco.
+            </p>
+          </div>
+
+          <!-- 4 FODA Quadrants -->
+          <div class="grid grid-cols-2 gap-2.5 mb-3">
+            <button onclick="classifyFoda('F')" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDropFoda(event, 'F')" class="foda-dropzone glass-card rounded-2xl p-3 text-left border border-finca-500/40 hover:bg-finca-600/20 transition cursor-pointer">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-serif font-bold text-sm text-finca-700 dark:text-finca-400">💪 Fortalezas</span>
+                <span id="count-F" class="text-xs font-bold px-2 py-0.5 rounded-full bg-finca-600/20">0</span>
+              </div>
+              <p class="text-[11px] opacity-75">Ventaja interna de la finca</p>
+            </button>
+
+            <button onclick="classifyFoda('O')" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDropFoda(event, 'O')" class="foda-dropzone glass-card rounded-2xl p-3 text-left border border-sky-500/40 hover:bg-sky-600/20 transition cursor-pointer">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-serif font-bold text-sm text-sky-700 dark:text-sky-400">🌟 Oportunidades</span>
+                <span id="count-O" class="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-600/20">0</span>
+              </div>
+              <p class="text-[11px] opacity-75">Factor externo favorable</p>
+            </button>
+
+            <button onclick="classifyFoda('D')" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDropFoda(event, 'D')" class="foda-dropzone glass-card rounded-2xl p-3 text-left border border-amber-500/40 hover:bg-amber-600/20 transition cursor-pointer">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-serif font-bold text-sm text-amber-700 dark:text-amber-400">⚠️ Debilidades</span>
+                <span id="count-D" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-600/20">0</span>
+              </div>
+              <p class="text-[11px] opacity-75">Limitación interna a mejorar</p>
+            </button>
+
+            <button onclick="classifyFoda('A')" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDropFoda(event, 'A')" class="foda-dropzone glass-card rounded-2xl p-3 text-left border border-cereza-500/40 hover:bg-cereza-600/20 transition cursor-pointer">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-serif font-bold text-sm text-cereza-700 dark:text-cereza-400">⛈️ Amenazas</span>
+                <span id="count-A" class="text-xs font-bold px-2 py-0.5 rounded-full bg-cereza-600/20">0</span>
+              </div>
+              <p class="text-[11px] opacity-75">Riesgo externo del entorno</p>
+            </button>
+          </div>
+        </div>
+
+        <!-- FODA Feedback Banner -->
+        <div id="foda-feedback" class="hidden rounded-2xl p-3 text-xs font-medium leading-relaxed"></div>
+      </div>
+
+      <!-- LEVELS 2, 3, 4: SCENARIO DECISION ENGINE -->
+      <div id="stage-scenarios" class="hidden flex-col h-full justify-between">
+        <div>
+          <!-- Top Scenario Header & Tactical Timer -->
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span id="scenario-stage-label" class="text-xs font-bold uppercase tracking-wider text-cereza-600 dark:text-cereza-400">
+              Nivel 2 · Cosecha Selectiva
+            </span>
+            <div class="flex items-center gap-2">
+              <span id="scenario-counter" class="text-xs font-bold opacity-80">Decisión 1/2</span>
+              <div id="timer-pill" class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-tueste-500/20 text-xs font-bold">
+                <span>⏱️</span>
+                <span id="timer-text">45s</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Timer Progress Bar -->
+          <div class="w-full h-1.5 bg-black/15 dark:bg-white/15 rounded-full overflow-hidden mb-3">
+            <div id="timer-bar" class="h-full bg-gradient-to-r from-finca-500 via-amber-400 to-cereza-500 transition-all duration-300" style="width: 100%"></div>
+          </div>
+
+          <!-- Scenario Question -->
+          <h3 id="scenario-title" class="font-serif font-bold text-base sm:text-lg leading-snug mb-2">
+            Maduración desuniforme en lote Pacamara
+          </h3>
+          <p id="scenario-context" class="text-xs sm:text-sm opacity-85 leading-relaxed mb-3.5">
+            Tras lluvias tempranas, las ramas presentan 70% de cerezas rojo intenso (22° Brix), 20% pintonas y 10% verdes. Los recolectores piden cortar parejo para avanzar rápido. ¿Qué orden giras?
+          </p>
+
+          <!-- Agronomist Hint Box (Hidden until lifeline used) -->
+          <div id="agronomist-hint-box" class="hidden rounded-2xl p-3 mb-3 bg-sky-500/15 border border-sky-500/35 text-xs leading-relaxed">
+            <strong class="text-sky-700 dark:text-sky-300">👨‍🌾 Consejo del Agrónomo:</strong>
+            <span id="agronomist-hint-text"></span>
+          </div>
+
+          <!-- Options Container -->
+          <div id="scenario-options" class="space-y-2 mb-3">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Feedback & Next Button OR Management Lifelines -->
+        <div>
+          <div id="scenario-feedback" class="hidden rounded-2xl p-3 mb-3 text-xs sm:text-sm leading-relaxed"></div>
+
+          <div id="lifelines-bar" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-tueste-800/15 dark:border-white/15">
+            <span class="text-[11px] font-bold uppercase tracking-wider opacity-70">Herramientas de Gerencia:</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-ll-5050" onclick="useLifeline('5050')" class="px-2.5 py-1.5 rounded-xl glass-card hover:bg-tueste-500/20 text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Descarta una opción incorrecta">
+                <span>✂️</span> <span>Descarte</span>
+              </button>
+              <button id="btn-ll-agronomist" onclick="useLifeline('agronomist')" class="px-2.5 py-1.5 rounded-xl glass-card hover:bg-sky-500/20 text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Pide recomendación técnica al agrónomo">
+                <span>👨‍🌾</span> <span>Agrónomo</span>
+              </button>
+              <button id="btn-ll-time" onclick="useLifeline('time')" class="px-2.5 py-1.5 rounded-xl glass-card hover:bg-finca-500/20 text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Añade +20 segundos al reloj">
+                <span>⏳</span> <span>+20s</span>
+              </button>
+            </div>
+          </div>
+
+          <button id="btn-next-step" onclick="advanceSimulationStep()" class="hidden w-full py-3 rounded-2xl bg-gradient-to-r from-finca-600 to-tueste-600 hover:opacity-95 text-white font-bold text-sm shadow-lg transition cursor-pointer">
+            Continuar a la siguiente decisión →
+          </button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- FINAL RESULTS & FODA SUMMARY MODAL -->
+  <section id="results-screen" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm overflow-y-auto">
+    <div class="glass-panel rounded-3xl max-w-3xl w-full p-6 sm:p-8 my-auto animate-pop text-tueste-800 dark:text-pergamino-50 max-h-[92vh] overflow-y-auto custom-scroll">
+      <div class="text-center mb-5">
+        <span id="res-badge" class="inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-tueste-500/20 text-tueste-600 dark:text-tueste-300 mb-2">
+          Cosecha Exportada · Evaluación Final
+        </span>
+        <h2 id="res-title" class="font-serif text-2xl sm:text-3xl font-extrabold mb-1">
+          ¡Lote Presidencial de Especialidad!
+        </h2>
+        <div id="res-stars" class="text-2xl sm:text-3xl tracking-widest my-2">⭐⭐⭐⭐⭐</div>
+        <p id="res-summary" class="text-sm opacity-85 max-w-xl mx-auto">
+          Has llevado el café desde las laderas volcánicas hasta una taza de exportación con trazabilidad impecable.
+        </p>
+      </div>
+
+      <!-- Final Metrics Grid -->
+      <div class="grid grid-cols-3 gap-3 mb-5">
+        <div class="glass-card rounded-2xl p-3.5 text-center">
+          <div class="text-xs opacity-75 font-semibold">Puntaje SCA</div>
+          <div id="res-calidad" class="font-serif text-xl sm:text-2xl font-extrabold text-cereza-600 dark:text-cereza-400">88.5 pts</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3.5 text-center">
+          <div class="text-xs opacity-75 font-semibold">Utilidad Neta</div>
+          <div id="res-dinero" class="font-serif text-xl sm:text-2xl font-extrabold text-finca-600 dark:text-finca-400">$14,200</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3.5 text-center">
+          <div class="text-xs opacity-75 font-semibold">Reputación</div>
+          <div id="res-reputacion" class="font-serif text-xl sm:text-2xl font-extrabold text-tueste-600 dark:text-tueste-300">92%</div>
+        </div>
+      </div>
+
+      <!-- Unlocked Achievements -->
+      <div class="mb-5">
+        <h3 class="font-serif font-bold text-sm uppercase tracking-wider opacity-80 mb-2">🏆 Logros Desbloqueados</h3>
+        <div id="res-achievements" class="flex flex-wrap gap-2">
+          <!-- Populated via JS -->
+        </div>
+      </div>
+
+      <!-- Constructed FODA Summary -->
+      <div class="mb-6">
+        <h3 class="font-serif font-bold text-sm uppercase tracking-wider opacity-80 mb-2">📋 Matriz FODA Construida de la Finca</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div class="glass-card rounded-xl p-3 border-l-4 border-finca-500">
+            <div class="font-bold text-finca-700 dark:text-finca-400 mb-1">Fortalezas</div>
+            <ul id="summary-F" class="list-disc list-inside space-y-0.5 opacity-85"></ul>
+          </div>
+          <div class="glass-card rounded-xl p-3 border-l-4 border-sky-500">
+            <div class="font-bold text-sky-700 dark:text-sky-400 mb-1">Oportunidades</div>
+            <ul id="summary-O" class="list-disc list-inside space-y-0.5 opacity-85"></ul>
+          </div>
+          <div class="glass-card rounded-xl p-3 border-l-4 border-amber-500">
+            <div class="font-bold text-amber-700 dark:text-amber-400 mb-1">Debilidades</div>
+            <ul id="summary-D" class="list-disc list-inside space-y-0.5 opacity-85"></ul>
+          </div>
+          <div class="glass-card rounded-xl p-3 border-l-4 border-cereza-500">
+            <div class="font-bold text-cereza-700 dark:text-cereza-400 mb-1">Amenazas</div>
+            <ul id="summary-A" class="list-disc list-inside space-y-0.5 opacity-85"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button onclick="startGuidedSimulation()" class="flex-1 py-3 px-5 rounded-2xl bg-gradient-to-r from-cereza-600 to-tueste-600 text-white font-bold text-sm shadow-lg hover:opacity-95 transition cursor-pointer">
+          🔄 Jugar Nueva Cosecha
+        </button>
+        <button onclick="exploreAfterResults()" class="py-3 px-5 rounded-2xl glass-card hover:bg-tueste-500/20 font-bold text-sm transition cursor-pointer">
+          🧭 Explorar Finca 3D Libremente
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- JAVASCRIPT: WEB AUDIO + EDUCATIONAL DATA + THREE.JS 3D WORLD -->
+  <script>
+    /* =========================================================================
+       1. SYNTHESIZED SOUND ENGINE (Web Audio API - Zero External Assets)
+       ========================================================================= */
+    const SoundFX = {
+      ctx: null,
+      enabled: true,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      playTone(freq, type = 'sine', duration = 0.25, gainVal = 0.14, delay = 0) {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (e) {}
+      },
+      click() {
+        this.playTone(520, 'triangle', 0.08, 0.08);
+      },
+      success() {
+        this.playTone(523.25, 'sine', 0.22, 0.14, 0);     // C5
+        this.playTone(659.25, 'sine', 0.22, 0.14, 0.08);  // E5
+        this.playTone(783.99, 'triangle', 0.35, 0.16, 0.16); // G5
+      },
+      error() {
+        this.playTone(220, 'sawtooth', 0.22, 0.11, 0);
+        this.playTone(175, 'sawtooth', 0.32, 0.11, 0.12);
+      },
+      pop3D() {
+        this.playTone(680, 'sine', 0.14, 0.12, 0);
+        this.playTone(920, 'sine', 0.18, 0.10, 0.05);
+      },
+      fanfare() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, idx) => this.playTone(n, 'triangle', 0.4, 0.15, idx * 0.11));
+      }
+    };
+
+    function toggleAudio() {
+      SoundFX.enabled = !SoundFX.enabled;
+      document.getElementById('icon-audio-on').classList.toggle('hidden', !SoundFX.enabled);
+      document.getElementById('icon-audio-off').classList.toggle('hidden', SoundFX.enabled);
+      if (SoundFX.enabled) SoundFX.click();
+    }
+
+    function toggleTheme() {
+      SoundFX.click();
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      updateSceneLighting(isDark);
+    }
+
+    /* =========================================================================
+       2. EDUCATIONAL CONTENT & SIMULATION DATA (El Salvador Specialty Coffee)
+       ========================================================================= */
+    const FODA_CARDS = [
+      {
+        id: 1,
+        text: "La finca cuenta con microclima fresco a 1,500 metros y variedades Bourbon y Pacamara.",
+        category: "F",
+        explanation: "Correcto: La ubicación, altitud y variedades sembradas son recursos propios de la finca (Fortaleza)."
+      },
+      {
+        id: 2,
+        text: "Hay poca disponibilidad de cortadores experimentados en la zona durante los meses pico de cosecha.",
+        category: "D",
+        explanation: "Bien clasificado: Es una limitación operativa interna para cubrir nuestras labores de corte (Debilidad)."
+      },
+      {
+        id: 3,
+        text: "Compradores extranjeros buscan microlotes con historia y trazabilidad para pagar precios por encima de bolsa.",
+        category: "O",
+        explanation: "Exacto: Es una tendencia favorable del mercado externo que podemos aprovechar (Oportunidad)."
+      },
+      {
+        id: 4,
+        text: "Las lluvias fuera de temporada favorecen brotes de roya que pueden reducir el rendimiento del cafetal.",
+        category: "A",
+        explanation: "Correcto: El clima y las plagas del entorno son riesgos externos fuera de nuestro control directo (Amenaza)."
+      },
+      {
+        id: 5,
+        text: "Nuestros suelos volcánicos tienen buen drenaje y alto contenido natural de materia orgánica.",
+        category: "F",
+        explanation: "Así es: La fertilidad natural del terreno de la finca es una ventaja propia (Fortaleza)."
+      },
+      {
+        id: 6,
+        text: "Actualmente vendemos casi toda la cosecha a intermediarios locales sin conocer su destino final.",
+        category: "D",
+        explanation: "Correcto: Es una falla interna en nuestra estrategia comercial que reduce nuestros márgenes (Debilidad)."
+      },
+      {
+        id: 7,
+        text: "Tostadores independientes visitan el país para cerrar tratos directos con fincas productoras.",
+        category: "O",
+        explanation: "Exacto: Es una apertura externa del mercado que facilita relaciones comerciales directas (Oportunidad)."
+      },
+      {
+        id: 8,
+        text: "El aumento en el precio internacional de los fertilizantes eleva el costo de mantenimiento anual.",
+        category: "A",
+        explanation: "Correcto: La subida de precios de insumos globales es un factor económico externo (Amenaza)."
+      }
+    ];
+
+    const STAGE_SCENARIOS = {
+      2: [
+        {
+          title: "Ritmo de corte en parcelas con maduración mixta",
+          context: "En el lote El Mirador el 75% de las cerezas está rojo maduro, pero aún queda un 25% pintón y verde. El equipo de corte quiere avanzar rápido para terminar la manzana esta semana.",
+          hint: "El grano verde o pintón aporta notas amargas y astringentes que bajan el puntaje de especialidad por debajo de 84 puntos.",
+          options: [
+            {
+              text: "Organizar dos pases de corte selectivo, pagando un incentivo extra por cada libra de cereza roja.",
+              correct: true,
+              delta: { calidad: 1.5, dinero: -350, reputacion: 7 },
+              feedback: "¡Buena decisión! El incentivo cuesta un poco más hoy, pero asegura dulzura limpia y protege el precio de especialidad."
+            },
+            {
+              text: "Autorizar un corte parejo de toda la rama y luego separar los granos livianos en el agua.",
+              correct: false,
+              delta: { calidad: -2.0, dinero: 250, reputacion: -8 },
+              feedback: "El agua solo separa granos vanos; muchas cerezas verdes pesadas pasan al despulpado y dan sabor amargo en taza."
+            },
+            {
+              text: "Detener la cosecha tres semanas hasta que casi todas las cerezas del árbol estén bien maduras.",
+              correct: false,
+              delta: { calidad: -1.5, dinero: -600, reputacion: -6 },
+              feedback: "Esperar demasiado hace que las cerezas ya maduras se caigan al suelo o se sobrefermenten en la rama."
+            }
+          ]
+        },
+        {
+          title: "Manejo de la cereza al final de la tarde",
+          context: "A las 5:00 p. m. llegan 40 quintales de Pacamara recién cortado al recibo, pero la despulpadora principal está ocupada procesando un lote comercial de otra parcela.",
+          hint: "La cereza acumulada en sacos se calienta en pocas horas y empieza a fermentarse de forma dispareja.",
+          options: [
+            {
+              text: "Pesar el lote por separado, extenderlo en un área fresca y despulparlo esa misma noche.",
+              correct: true,
+              delta: { calidad: 1.5, dinero: 300, reputacion: 7 },
+              feedback: "¡Excelente! Evitar que la cereza se caliente en el saco mantiene intactos los aromas florales del Pacamara."
+            },
+            {
+              text: "Dejar los sacos cerrados bajo techo y procesarlos a primera hora de la mañana siguiente.",
+              correct: false,
+              delta: { calidad: -2.0, dinero: -150, reputacion: -7 },
+              feedback: "Durante la noche el calor dentro del saco provoca fermentación descontrolada con notas a vinagre en la taza."
+            },
+            {
+              text: "Mezclar el Pacamara con el lote comercial que ya está en tolva para ahorrar tiempo.",
+              correct: false,
+              delta: { calidad: -2.5, dinero: -500, reputacion: -10 },
+              feedback: "Al mezclar variedades pierdes la identidad del microlote y el comprador no pagará precio diferenciado."
+            }
+          ]
+        },
+        {
+          title: "Supervisión de calidad en el recibo de finca",
+          context: "Notas que dos cuadrillas nuevas están entregando canastos con cerca de un 10% de cerezas pintonas y hojas, aunque cumplen con el peso diario esperado.",
+          hint: "Corregir a tiempo en el recibo con apoyo práctico evita perder calidad sin desmotivar al personal.",
+          options: [
+            {
+              text: "Revisar juntos una muestra en la mesa de recibo y ajustar la tarifa premiando la limpieza.",
+              correct: true,
+              delta: { calidad: 1.2, dinero: -200, reputacion: 6 },
+              feedback: "¡Muy bien! Mostrar el estándar en el momento y premiar el corte limpio mejora el trabajo desde el día siguiente."
+            },
+            {
+              text: "Recibir todo igual durante la semana para no atrasar el pesaje y descontarles al final.",
+              correct: false,
+              delta: { calidad: -1.8, dinero: -250, reputacion: -7 },
+              feedback: "Si recibes el fruto pintón toda la semana, el lote ya quedó contaminado y el descuento final genera conflictos."
+            },
+            {
+              text: "Dejar pasar ese porcentaje porque durante el secado los granos verdes se emparejan de color.",
+              correct: false,
+              delta: { calidad: -2.2, dinero: -300, reputacion: -8 },
+              feedback: "Aunque por fuera cambien de color al secarse, por dentro los granos inmaduros siguen dando sabor áspero."
+            }
+          ]
+        },
+        {
+          title: "Cosecha tras una lluvia inesperada",
+          context: "Cayó un aguacero fuerte en la madrugada y las cerezas maduras quedaron muy húmedas e hinchadas. El pronóstico anuncia sol despejado para el resto del día.",
+          hint: "El exceso de agua en la cereza diluye ligeramente sus azúcares y vuelve más frágil la cáscara al despulpar.",
+          options: [
+            {
+              text: "Esperar a media mañana que oree el cafetal, cortar selectivo y revisar el ajuste del despulpador.",
+              correct: true,
+              delta: { calidad: 1.3, dinero: 250, reputacion: 6 },
+              feedback: "¡Acertado! Dejar orear y calibrar la máquina evita que se muerdan o quiebren granos húmedos."
+            },
+            {
+              text: "Cortar desde las seis de la mañana y almacenar las cerezas mojadas en sacos plásticos cerrados.",
+              correct: false,
+              delta: { calidad: -2.0, dinero: -300, reputacion: -7 },
+              feedback: "El plástico encierra la humedad y el calor, acelerando la aparición de mohos antes del beneficio."
+            },
+            {
+              text: "Suspender toda la semana de corte hasta que vuelva el verano seco para no arriesgar.",
+              correct: false,
+              delta: { calidad: -1.5, dinero: -700, reputacion: -5 },
+              feedback: "Perder toda una semana en plena maduración provoca caída masiva de fruto y pérdidas económicas."
+            }
+          ]
+        }
+      ],
+      3: [
+        {
+          title: "Elección de proceso para un comprador europeo",
+          context: "Un cliente busca un café con cuerpo sedoso y dulzor a miel y fruta madura. Tenemos camas elevadas libres y diez días seguidos de buen sol.",
+          hint: "El proceso Honey conserva parte de la miel natural del grano durante el secado, aumentando dulzor y cuerpo.",
+          options: [
+            {
+              text: "Procesar como Honey dejando la miel natural del grano y moverlo seguido en camas elevadas.",
+              correct: true,
+              delta: { calidad: 1.5, dinero: 900, reputacion: 8 },
+              feedback: "¡Gran elección! Con buen sol y movimiento constante, el proceso Honey resalta dulzor y notas frutales."
+            },
+            {
+              text: "Lavar todo el mucílago con abundante agua y secarlo rápido a fuego alto en secadora mecánica.",
+              correct: false,
+              delta: { calidad: -1.5, dinero: -200, reputacion: -6 },
+              feedback: "El lavado intenso con secado rápido da una taza más limpia pero menos dulce y con menos cuerpo de lo pedido."
+            },
+            {
+              text: "Dejar el café con miel amontonado en capas gruesas en el patio para que fermente más rápido.",
+              correct: false,
+              delta: { calidad: -2.5, dinero: -600, reputacion: -10 },
+              feedback: "Las capas gruesas sin ventilación desarrollan hongos y sabores fermentados desagradables."
+            }
+          ]
+        },
+        {
+          title: "Control de lavado en pila de fermentación",
+          context: "Tras 18 horas en pila, el mucílago del lote lavado se siente áspero al tacto y desprende un aroma fresco ligeramente ácido. El encargado sugiere dejarlo hasta mañana.",
+          hint: "Cuando el grano se siente como piedra limpia al frotarlo, la fermentación terminó y debe lavarse de inmediato.",
+          options: [
+            {
+              text: "Lavar el lote de inmediato con agua limpia hasta retirar toda la miel suelta y llevar a camas.",
+              correct: true,
+              delta: { calidad: 1.5, dinero: 500, reputacion: 7 },
+              feedback: "¡En el punto exacto! Cortar la fermentación a tiempo conserva una acidez brillante y limpia."
+            },
+            {
+              text: "Dejarlo doce horas más en la pila para asegurar que se desprenda hasta el último resto.",
+              correct: false,
+              delta: { calidad: -2.2, dinero: -400, reputacion: -8 },
+              feedback: "Pasarse de tiempo provoca sobrefermentación, generando notas a cebolla o fruta pasada en la taza."
+            },
+            {
+              text: "Sacarlo a las camas sin lavarlo bien para aprovechar los restos de miel como si fuera Honey.",
+              correct: false,
+              delta: { calidad: -1.8, dinero: -300, reputacion: -7 },
+              feedback: "Los residuos fermentados irregulares manchan el pergamino y producen sabores sucios al secarse."
+            }
+          ]
+        },
+        {
+          title: "Manejo del secado al mediodía",
+          context: "Al cuarto día de secado en camas africanas, el sol de mediodía está muy fuerte y los granos se calientan rápido en la superficie mientras siguen húmedos por dentro.",
+          hint: "Un secado demasiado rápido bajo sol intenso arrebatado cuartea el pergamino y vuelve irregular la humedad.",
+          options: [
+            {
+              text: "Colocar malla sombra en las horas más calientes y remover el café cada cuarenta minutos.",
+              correct: true,
+              delta: { calidad: 1.4, dinero: 450, reputacion: 7 },
+              feedback: "¡Excelente manejo! La sombra parcial y el volteo frecuente logran un secado parejo de adentro hacia afuera."
+            },
+            {
+              text: "Dejarlo bajo sol directo sin moverlo para reducir dos días el tiempo total en las camas.",
+              correct: false,
+              delta: { calidad: -1.8, dinero: -250, reputacion: -6 },
+              feedback: "El calor excesivo arrebatado daña el embrión del grano y hace que el café pierda frescura rápido."
+            },
+            {
+              text: "Recoger el café al mediodía y guardarlo húmedo en sacos cerrados hasta la mañana siguiente.",
+              correct: false,
+              delta: { calidad: -2.0, dinero: -350, reputacion: -8 },
+              feedback: "Encerrar grano todavía húmedo y caliente genera condensación y favorece el crecimiento de moho."
+            }
+          ]
+        },
+        {
+          title: "Punto final de humedad y almacenamiento",
+          context: "El medidor indica que el café pergamino llegó al 10.8% de humedad interna. Falta un mes para el embarque de exportación.",
+          hint: "Entre 10.5% y 11.5% de humedad el grano está estable, pero necesita reposar protegido de la humedad ambiental.",
+          options: [
+            {
+              text: "Ensacar en bolsas herméticas con barrera de humedad y dejar reposar en bodega fresca y seca.",
+              correct: true,
+              delta: { calidad: 1.3, dinero: 700, reputacion: 7 },
+              feedback: "¡Perfecto! El reposo en bolsa hermética estabiliza el grano y conserva sus aromas hasta la exportación."
+            },
+            {
+              text: "Dejarlo cuatro días más al sol hasta bajar al 8% de humedad para evitar cualquier riesgo.",
+              correct: false,
+              delta: { calidad: -1.7, dinero: -350, reputacion: -6 },
+              feedback: "Secar por debajo del 9.5% vuelve quebradizo el grano en el trillado y apaga su aroma en taza."
+            },
+            {
+              text: "Guardarlo en sacos corrientes de yute apoyados directo sobre el piso de cemento de la bodega.",
+              correct: false,
+              delta: { calidad: -1.9, dinero: -450, reputacion: -7 },
+              feedback: "El saco corriente y el contacto con el piso hacen que el café reabsorba humedad y tome olor a bodega."
+            }
+          ]
+        }
+      ],
+      4: [
+        {
+          title: "Perfil de tueste para muestra de catación",
+          context: "Vas a tostar el lote Pacamara Honey para enviar muestras a compradores de especialidad que evalúan origen, dulzor y acidez.",
+          hint: "Un tueste medio-claro bien desarrollado resalta las notas propias de la finca sin quemar los azúcares.",
+          options: [
+            {
+              text: "Buscar un tueste medio-claro bajando el calor tras el primer crack para conservar dulzor y acidez.",
+              correct: true,
+              delta: { calidad: 1.5, dinero: 950, reputacion: 8 },
+              feedback: "¡Tueste ideal! Permite apreciar claramente las notas florales, frutales y el dulzor natural del lote."
+            },
+            {
+              text: "Prolongar el tueste hasta el segundo crack para lograr un color muy oscuro y sabor intenso.",
+              correct: false,
+              delta: { calidad: -2.2, dinero: -550, reputacion: -9 },
+              feedback: "El tueste oscuro carboniza los compuestos aromáticos del origen y deja un sabor amargo uniforme."
+            },
+            {
+              text: "Tostar a fuego muy bajo durante casi veinte minutos para evitar cualquier riesgo de quemado.",
+              correct: false,
+              delta: { calidad: -1.8, dinero: -400, reputacion: -7 },
+              feedback: "Un tueste demasiado lento 'hornea' el grano y produce una taza plana con notas a pan viejo."
+            }
+          ]
+        },
+        {
+          title: "Preparación de la mesa de catación",
+          context: "Los compradores probarán tres lotes de la finca esta mañana. Quieres que la evaluación sea confiable y profesional según el estándar de especialidad.",
+          hint: "La catación a ciegas con molienda fresca y proporción exacta evita sesgos y garantiza resultados reales.",
+          options: [
+            {
+              text: "Preparar tazas codificadas a ciegas con agua limpia a 93 °C y molienda recién hecha.",
+              correct: true,
+              delta: { calidad: 1.2, dinero: 500, reputacion: 8 },
+              feedback: "¡Muy profesional! La evaluación a ciegas genera total confianza en los compradores sobre la calidad real."
+            },
+            {
+              text: "Moler todas las muestras la noche anterior para tener las mesas listas temprano por la mañana.",
+              correct: false,
+              delta: { calidad: -1.6, dinero: -250, reputacion: -6 },
+              feedback: "El café molido pierde gran parte de su fragancia y aromas volátiles en apenas treinta minutos."
+            },
+            {
+              text: "Servir las tazas con etiquetas visibles de precio para orientar al comprador hacia el lote caro.",
+              correct: false,
+              delta: { calidad: -1.2, dinero: -300, reputacion: -8 },
+              feedback: "Mostrar precios antes de catar resta objetividad y proyecta poca seriedad técnica ante compradores expertos."
+            }
+          ]
+        },
+        {
+          title: "Presentación comercial y trazabilidad",
+          context: "Un microtostador se enamoró de nuestro lote de 86.5 puntos, pero pide respaldo documental antes de firmar el contrato de compra.",
+          hint: "Los compradores de especialidad pagan más cuando pueden contar a sus clientes la historia verificable del lote.",
+          options: [
+            {
+              text: "Entregar ficha técnica con variedad, altitud, fechas de proceso, humedad y notas de catación.",
+              correct: true,
+              delta: { calidad: 1.0, dinero: 1100, reputacion: 9 },
+              feedback: "¡Excelente! La trazabilidad completa justifica la prima de precio y fortalece la marca de la finca."
+            },
+            {
+              text: "Enviar únicamente el precio por quintal y prometer que el resto de lotes sabrán igual.",
+              correct: false,
+              delta: { calidad: -0.8, dinero: -500, reputacion: -7 },
+              feedback: "Sin datos verificables de trazabilidad, el tostador trata el café como genérico y reduce su oferta."
+            },
+            {
+              text: "Ofrecer mezclar el lote con café de otras fincas vecinas para duplicar el volumen disponible.",
+              correct: false,
+              delta: { calidad: -1.8, dinero: -600, reputacion: -8 },
+              feedback: "Mezclar orígenes diluye el perfil único que buscaba el tostador y rompe la promesa de microlote."
+            }
+          ]
+        },
+        {
+          title: "Decisión final de venta de la cosecha",
+          context: "Tienes el lote exportable listo en bodega con puntaje de especialidad confirmado. Recibes tres propuestas comerciales para cerrar la temporada.",
+          hint: "Evaluar tanto el margen actual como la continuidad de compra a futuro asegura la sostenibilidad de la finca.",
+          options: [
+            {
+              text: "Cerrar trato directo con el tostador especializado asegurando prima de calidad y compra recurrente.",
+              correct: true,
+              delta: { calidad: 1.0, dinero: 1800, reputacion: 10 },
+              feedback: "¡Cierre de oro! Logras rentabilidad justa hoy y aseguras un aliado comercial para la próxima cosecha."
+            },
+            {
+              text: "Vender todo de inmediato a un acopiador local al precio estándar de bolsa para ahorrar trámites.",
+              correct: false,
+              delta: { calidad: 0, dinero: -900, reputacion: -8 },
+              feedback: "Vender al precio de bolsa regala todo el esfuerzo invertido en corte selectivo, camas y control."
+            },
+            {
+              text: "Guardar el café ocho meses sin contrato esperando a que suba el precio internacional.",
+              correct: false,
+              delta: { calidad: -2.0, dinero: -800, reputacion: -7 },
+              feedback: "Con los meses el café pierde frescura y acidez, bajando de categoría y perdiendo valor comercial."
+            }
+          ]
+        }
+      ]
+    };
+
+    const HOTSPOTS_DATA = [
+      {
+        id: 'hs-cafetal',
+        zone: 1,
+        pos: { x: -11, y: 3.6, z: -7 },
+        category: 'Agronomía · Sombra y Variedad',
+        title: 'Pacamara bajo Sombra de Pepeto (Inga)',
+        desc: 'En El Salvador, los árboles de Ingas regulan la radiación solar, fijan nitrógeno en el suelo volcánico y ralentizan la maduración de la cereza, concentrando azúcares y ácidos orgánicos complejos.',
+        bonus: '+1.5 pts de Calidad por inspección agronómica',
+        effect: { calidad: 1.5, dinero: 0, reputacion: 3 }
+      },
+      {
+        id: 'hs-cosecha',
+        zone: 2,
+        pos: { x: -3.5, y: 2.3, z: 6.5 },
+        category: 'Cosecha · Punto Óptimo',
+        title: 'Canasto de Corte Selectivo (20-23° Brix)',
+        desc: 'Cada recolector selecciona únicamente frutos en madurez fisiológica plena. Un solo 5% de granos verdes puede reducir hasta 3 puntos en la evaluación sensorial SCA.',
+        bonus: '+$400 de eficiencia operativa en recibo',
+        effect: { calidad: 0.5, dinero: 400, reputacion: 3 }
+      },
+      {
+        id: 'hs-beneficio',
+        zone: 3,
+        pos: { x: 5.5, y: 2.2, z: -4.5 },
+        category: 'Poscosecha · Camas Africanas',
+        title: 'Secado Solar Elevado y Flujo de Aire 360°',
+        desc: 'Las camas elevadas permiten circulación de aire por encima y debajo del pergamino, logrando un descenso homogéneo de humedad hasta 10.5% sin contaminación del suelo.',
+        bonus: '+1.5 pts de Calidad en conservación de pergamino',
+        effect: { calidad: 1.5, dinero: 0, reputacion: 4 }
+      },
+      {
+        id: 'hs-tostaduria',
+        zone: 4,
+        pos: { x: 11.5, y: 2.8, z: 5.5 },
+        category: 'Laboratorio · Protocolo SCA',
+        title: 'Tostadora de Muestra y Mesa de Catación',
+        desc: 'Mediante la proporción estándar de 8.25 g de café por 150 ml de agua a 93°C, los catadores Q-Grader evalúan fragancia, sabor, posgusto, acidez, cuerpo, balance y dulzor.',
+        bonus: '+6% de Reputación con compradores internacionales',
+        effect: { calidad: 0.5, dinero: 300, reputacion: 6 }
+      }
+    ];
+
+    /* =========================================================================
+       3. GAME STATE MANAGEMENT
+       ========================================================================= */
+    const GameState = {
+      mode: 'welcome', // 'welcome' | 'guided' | 'explore' | 'results'
+      stage: 1,        // 1: FODA, 2: Cosecha, 3: Beneficio, 4: Tueste
+      calidad: 82.0,   // SCA points (75 - 92)
+      dinero: 10000,   // USD
+      reputacion: 60,  // %
+      lives: 3,
+      streak: 0,
+      maxStreak: 0,
+      // FODA state
+      fodaIndex: 0,
+      fodaResults: [], // { card, userCat, correct }
+      // Scenarios state
+      scenarioIndex: 0,
+      timer: 45,
+      timerInterval: null,
+      lifelines: { '5050': true, agronomist: true, time: true },
+      // 3D Mini-interactions state
+      miniProgress: 0,
+      miniTarget: 3,
+      miniCompleted: false,
+      visitedHotspots: new Set(),
+      // Achievements tracking
+      perfectFoda: true,
+      noLivesLost: true
+    };
+
+    function resetGameState() {
+      GameState.stage = 1;
+      GameState.calidad = 82.0;
+      GameState.dinero = 10000;
+      GameState.reputacion = 60;
+      GameState.lives = 3;
+      GameState.streak = 0;
+      GameState.maxStreak = 0;
+      GameState.fodaIndex = 0;
+      GameState.fodaResults = [];
+      activeFodaDeck = [];
+      GameState.scenarioIndex = 0;
+      GameState.lifelines = { '5050': true, agronomist: true, time: true };
+      GameState.miniProgress = 0;
+      GameState.miniTarget = 3;
+      GameState.miniCompleted = false;
+      GameState.perfectFoda = true;
+      GameState.noLivesLost = true;
+      clearInterval(GameState.timerInterval);
+
+      // Reset FODA quadrant counters in UI
+      ['F', 'O', 'D', 'A'].forEach(cat => {
+        const el = document.getElementById(`count-${cat}`);
+        if (el) el.textContent = '0';
+      });
+      const fbEl = document.getElementById('foda-feedback');
+      if (fbEl) fbEl.classList.add('hidden');
+
+      updateHUD();
+      update3DEnvironmentByState();
+    }
+
+    function updateHUD() {
+      // Clamp values
+      GameState.calidad = Math.max(72, Math.min(93, Number(GameState.calidad.toFixed(1))));
+      GameState.dinero = Math.max(0, Math.round(GameState.dinero));
+      GameState.reputacion = Math.max(0, Math.min(100, Math.round(GameState.reputacion)));
+
+      document.getElementById('val-calidad').textContent = `${GameState.calidad.toFixed(1)} pts`;
+      const calPct = Math.max(5, Math.min(100, ((GameState.calidad - 74) / 18) * 100));
+      document.getElementById('bar-calidad').style.width = `${calPct}%`;
+
+      document.getElementById('val-dinero').textContent = `$${GameState.dinero.toLocaleString('en-US')}`;
+      const dinPct = Math.max(5, Math.min(100, (GameState.dinero / 18000) * 100));
+      document.getElementById('bar-dinero').style.width = `${dinPct}%`;
+
+      document.getElementById('val-reputacion').textContent = `${GameState.reputacion}%`;
+      document.getElementById('bar-reputacion').style.width = `${GameState.reputacion}%`;
+
+      // Lives (Coffee Harvest Sacks)
+      const livesBox = document.getElementById('lives-container');
+      livesBox.innerHTML = '';
+      for (let i = 0; i < 3; i++) {
+        const active = i < GameState.lives;
+        const span = document.createElement('span');
+        span.className = `text-sm transition-all duration-300 ${active ? 'opacity-100 scale-100' : 'opacity-25 grayscale scale-90'}`;
+        span.textContent = '🫘';
+        livesBox.appendChild(span);
+      }
+
+      // Streak
+      const streakBadge = document.getElementById('streak-badge');
+      if (GameState.streak >= 2) {
+        streakBadge.classList.remove('hidden');
+        streakBadge.classList.add('flex');
+        document.getElementById('streak-count').textContent = GameState.streak;
+      } else {
+        streakBadge.classList.add('hidden');
+        streakBadge.classList.remove('flex');
+      }
+
+      update3DEnvironmentByState();
+    }
+
+    function applyDelta(delta) {
+      if (delta.calidad) GameState.calidad += delta.calidad;
+      if (delta.dinero) GameState.dinero += delta.dinero;
+      if (delta.reputacion) GameState.reputacion += delta.reputacion;
+      updateHUD();
+    }
+
+    function spawnFloatingBadge(text, colorClass = 'bg-finca-600 text-white') {
+      const layer = document.getElementById('floating-feedback-layer');
+      const el = document.createElement('div');
+      el.className = `fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full font-bold text-xs sm:text-sm shadow-xl animate-pop ${colorClass}`;
+      el.textContent = text;
+      layer.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translate(-50%, -16px)';
+        el.style.transition = 'all 0.35s ease';
+        setTimeout(() => el.remove(), 350);
+      }, 1700);
+    }
+
+    /* =========================================================================
+       4. MODE SWITCHING & NAVIGATION
+       ========================================================================= */
+    function startGuidedSimulation() {
+      SoundFX.click();
+      resetGameState();
+      GameState.mode = 'guided';
+
+      document.getElementById('welcome-screen').classList.add('hidden');
+      document.getElementById('results-screen').classList.add('hidden');
+      document.getElementById('explore-hud').classList.add('hidden');
+
+      document.getElementById('resource-meters').classList.remove('hidden');
+      document.getElementById('resource-meters').classList.add('flex');
+      document.getElementById('lives-streak-box').classList.remove('hidden');
+      document.getElementById('lives-streak-box').classList.add('flex');
+      document.getElementById('btn-home').classList.remove('hidden');
+      document.getElementById('game-hud').classList.remove('hidden');
+
+      enterStage(1);
+    }
+
+    function startFreeExploration() {
+      SoundFX.click();
+      GameState.mode = 'explore';
+      clearInterval(GameState.timerInterval);
+
+      document.getElementById('welcome-screen').classList.add('hidden');
+      document.getElementById('results-screen').classList.add('hidden');
+      document.getElementById('game-hud').classList.add('hidden');
+      document.getElementById('resource-meters').classList.add('hidden');
+      document.getElementById('lives-streak-box').classList.add('hidden');
+
+      document.getElementById('btn-home').classList.remove('hidden');
+      document.getElementById('explore-hud').classList.remove('hidden');
+      document.getElementById('stage-badge').textContent = 'Exploración Libre 3D';
+      document.getElementById('stage-subtitle').textContent = 'Haz clic en los puntos luminosos para inspeccionar la finca';
+
+      focusCameraZone(0);
+    }
+
+    function exploreAfterResults() {
+      document.getElementById('results-screen').classList.add('hidden');
+      startFreeExploration();
+    }
+
+    function returnToWelcome() {
+      SoundFX.click();
+      clearInterval(GameState.timerInterval);
+      GameState.mode = 'welcome';
+
+      document.getElementById('game-hud').classList.add('hidden');
+      document.getElementById('explore-hud').classList.add('hidden');
+      document.getElementById('results-screen').classList.add('hidden');
+      document.getElementById('resource-meters').classList.add('hidden');
+      document.getElementById('lives-streak-box').classList.add('hidden');
+      document.getElementById('btn-home').classList.add('hidden');
+
+      document.getElementById('welcome-screen').classList.remove('hidden');
+      document.getElementById('stage-badge').textContent = 'Diorama 3D';
+      document.getElementById('stage-subtitle').textContent = 'Cordillera Apaneca-Ilamatepec · El Salvador';
+      focusCameraZone(0);
+    }
+
+    /* =========================================================================
+       5. STAGE CONTROLLER & MINI 3D INTERACTIONS
+       ========================================================================= */
+    function enterStage(stageNum) {
+      GameState.stage = stageNum;
+      GameState.scenarioIndex = 0;
+      GameState.miniProgress = 0;
+      GameState.miniCompleted = false;
+
+      focusCameraZone(stageNum);
+      setupMini3DTask(stageNum);
+
+      const stageNames = {
+        1: ['Etapa 1 · Diagnóstico FODA', 'Análisis estratégico de Finca Volcán Dorado'],
+        2: ['Etapa 2 · Cosecha Selectiva', 'Recolección manual en punto óptimo °Brix'],
+        3: ['Etapa 3 · Beneficiado y Secado', 'Fermentación controlada y camas africanas'],
+        4: ['Etapa 4 · Tueste y Exportación', 'Perfilado en tambor, catación SCA y venta']
+      };
+      document.getElementById('stage-badge').textContent = stageNames[stageNum][0];
+      document.getElementById('stage-subtitle').textContent = stageNames[stageNum][1];
+
+      if (stageNum === 1) {
+        document.getElementById('stage-1-foda').classList.remove('hidden');
+        document.getElementById('stage-1-foda').classList.add('flex');
+        document.getElementById('stage-scenarios').classList.add('hidden');
+        document.getElementById('stage-scenarios').classList.remove('flex');
+        renderFodaCard();
+      } else {
+        document.getElementById('stage-1-foda').classList.add('hidden');
+        document.getElementById('stage-1-foda').classList.remove('flex');
+        document.getElementById('stage-scenarios').classList.remove('hidden');
+        document.getElementById('stage-scenarios').classList.add('flex');
+        renderScenario();
+      }
+    }
+
+    function setupMini3DTask(stageNum) {
+      const titleEl = document.getElementById('mini-task-title');
+      const descEl = document.getElementById('mini-task-desc');
+      const statusEl = document.getElementById('mini-task-status');
+      const controlsEl = document.getElementById('mini-task-controls');
+
+      if (stageNum === 1) {
+        GameState.miniTarget = 3;
+        titleEl.textContent = 'Muestreo de Cafetos 3D';
+        descEl.textContent = 'Haz clic directamente sobre 3 cerezas rojas en los arbustos 3D para medir su dulzor y ganar +1 pt de Calidad.';
+        statusEl.textContent = '0/3 cerezas';
+        controlsEl.innerHTML = `
+          <div class="glass-card rounded-xl p-2.5 text-xs flex items-center justify-between">
+            <span>🍒 Cerezas inspeccionadas:</span>
+            <span id="cherry-count-label" class="font-bold text-cereza-500">0 / 3</span>
+          </div>
+          <button onclick="focusCameraZone(1)" class="w-full py-2 rounded-xl bg-finca-600/20 hover:bg-finca-600/30 text-xs font-bold transition cursor-pointer">
+            🎯 Enfocar Cafetos 3D
+          </button>
+        `;
+      } else if (stageNum === 2) {
+        GameState.miniTarget = 4;
+        titleEl.textContent = 'Cosecha Táctil en Escena';
+        descEl.textContent = 'Haz clic en 4 cerezas rojas maduras (evita las verdes) en los cafetos 3D para llenar el canasto de muestra.';
+        statusEl.textContent = '0/4 maduras';
+        controlsEl.innerHTML = `
+          <div class="glass-card rounded-xl p-2.5 text-xs flex items-center justify-between">
+            <span>🧺 Canasto de Muestra:</span>
+            <span id="cherry-count-label" class="font-bold text-cereza-500">0 / 4</span>
+          </div>
+          <button onclick="focusCameraZone(2)" class="w-full py-2 rounded-xl bg-cereza-600/20 hover:bg-cereza-600/30 text-xs font-bold transition cursor-pointer">
+            🎯 Acercar a Zona de Cosecha
+          </button>
+        `;
+      } else if (stageNum === 3) {
+        GameState.miniTarget = 1;
+        titleEl.textContent = 'Control de Secado en Camas';
+        descEl.textContent = 'Ajusta la ventilación de las camas africanas hasta alcanzar la humedad ideal (10.5% - 11.0%) para fijar el aroma.';
+        statusEl.textContent = 'Ajustar';
+        controlsEl.innerHTML = `
+          <div class="glass-card rounded-xl p-3 space-y-2">
+            <div class="flex justify-between text-xs font-bold">
+              <span>Humedad Pergamino:</span>
+              <span id="drying-val" class="text-amber-500">14.5%</span>
+            </div>
+            <input id="drying-slider" type="range" min="8" max="16" step="0.5" value="14.5" oninput="updateDryingSlider(this.value)" class="w-full accent-amber-500 cursor-pointer" />
+            <div class="flex justify-between text-[10px] opacity-70">
+              <span>8% (Sobresecado)</span>
+              <span class="text-finca-500 font-bold">10.8% Ideal</span>
+              <span>16% (Húmedo)</span>
+            </div>
+          </div>
+        `;
+      } else if (stageNum === 4) {
+        GameState.miniTarget = 1;
+        titleEl.textContent = 'Curva Térmica de Tostadora';
+        descEl.textContent = 'Regula el flujo de aire y temperatura del tambor giratorio hasta el punto óptimo de Primer Crack (202°C).';
+        statusEl.textContent = 'Calibrar';
+        controlsEl.innerHTML = `
+          <div class="glass-card rounded-xl p-3 space-y-2">
+            <div class="flex justify-between text-xs font-bold">
+              <span>Temp. Tambor 3D:</span>
+              <span id="roast-val" class="text-tueste-400">185°C</span>
+            </div>
+            <input id="roast-slider" type="range" min="175" max="225" step="1" value="185" oninput="updateRoastSlider(this.value)" class="w-full accent-orange-500 cursor-pointer" />
+            <div class="flex justify-between text-[10px] opacity-70">
+              <span>175°C Crudo</span>
+              <span class="text-finca-500 font-bold">202°C 1er Crack</span>
+              <span>225°C Quemado</span>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function updateDryingSlider(val) {
+      const v = parseFloat(val);
+      document.getElementById('drying-val').textContent = `${v.toFixed(1)}%`;
+      // Tint 3D parchment beds warmer/golden as it dries
+      if (window.parchmentMeshes) {
+        const t = (16 - v) / 8;
+        window.parchmentMeshes.forEach(m => {
+          m.material.color.setHSL(0.11, 0.35 + t * 0.25, 0.78 - t * 0.14);
+        });
+      }
+      if (!GameState.miniCompleted && v >= 10.5 && v <= 11.0) {
+        GameState.miniCompleted = true;
+        document.getElementById('mini-task-status').textContent = '✓ Óptimo';
+        SoundFX.success();
+        applyDelta({ calidad: 1.0, reputacion: 4 });
+        spawn3DBurst(new THREE.Vector3(5.5, 2.2, -4.5), 0xEBC28B);
+        spawnFloatingBadge('☀️ Humedad 10.8% calibrada (+1.0 Calidad)', 'bg-amber-600 text-white');
+      }
+    }
+
+    function updateRoastSlider(val) {
+      const v = parseInt(val, 10);
+      document.getElementById('roast-val').textContent = `${v}°C`;
+      window.roasterSpeedMultiplier = 0.8 + ((v - 175) / 50) * 2.2;
+      if (!GameState.miniCompleted && v >= 200 && v <= 204) {
+        GameState.miniCompleted = true;
+        document.getElementById('mini-task-status').textContent = '✓ 1er Crack';
+        SoundFX.success();
+        applyDelta({ calidad: 1.5, dinero: 500 });
+        spawn3DBurst(new THREE.Vector3(11.5, 2.8, 5.5), 0xD99B52);
+        spawnFloatingBadge('🔥 Primer Crack perfecto a ' + v + '°C (+1.5 Calidad)', 'bg-tueste-600 text-white');
+      }
+    }
+
+    /* =========================================================================
+       6. STAGE 1: INTERACTIVE FODA ENGINE
+       ========================================================================= */
+    let activeFodaDeck = [];
+
+    function renderFodaCard() {
+      if (GameState.fodaIndex === 0 && activeFodaDeck.length === 0) {
+        activeFodaDeck = [...FODA_CARDS].sort(() => Math.random() - 0.5);
+      }
+      const idx = GameState.fodaIndex;
+      const total = activeFodaDeck.length;
+      document.getElementById('foda-progress-text').textContent = `Tarjeta ${idx + 1} de ${total}`;
+
+      // Update bean progress dots
+      const bar = document.getElementById('foda-beans-bar');
+      bar.innerHTML = '';
+      for (let i = 0; i < total; i++) {
+        const dot = document.createElement('div');
+        let color = 'bg-black/15 dark:bg-white/15';
+        if (i < GameState.fodaResults.length) {
+          color = GameState.fodaResults[i].correct ? 'bg-finca-500' : 'bg-cereza-500';
+        } else if (i === idx) {
+          color = 'bg-tueste-400 scale-125';
+        }
+        dot.className = `h-2 flex-1 rounded-full transition-all duration-300 ${color}`;
+        bar.appendChild(dot);
+      }
+
+      const card = activeFodaDeck[idx];
+      document.getElementById('foda-card-text').textContent = card.text;
+    }
+
+    // Drag and Drop handlers for FODA card
+    document.addEventListener('DOMContentLoaded', () => {
+      const cardEl = document.getElementById('foda-active-card');
+      if (cardEl) {
+        cardEl.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData('text/plain', 'foda-card');
+          cardEl.classList.add('opacity-60');
+        });
+        cardEl.addEventListener('dragend', () => {
+          cardEl.classList.remove('opacity-60');
+        });
+      }
+    });
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('dropzone-active');
+    }
+    function handleDragLeave(e) {
+      e.currentTarget.classList.remove('dropzone-active');
+    }
+    function handleDropFoda(e, category) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('dropzone-active');
+      classifyFoda(category);
+    }
+
+    function classifyFoda(selectedCat) {
+      if (GameState.stage !== 1 || GameState.fodaIndex >= activeFodaDeck.length) return;
+      const card = activeFodaDeck[GameState.fodaIndex];
+      const isCorrect = card.category === selectedCat;
+      const fbEl = document.getElementById('foda-feedback');
+
+      GameState.fodaResults.push({ card, userCat: selectedCat, correct: isCorrect });
+
+      // Update quadrant counter
+      const countEl = document.getElementById(`count-${card.category}`);
+      countEl.textContent = parseInt(countEl.textContent, 10) + 1;
+
+      fbEl.classList.remove('hidden', 'bg-finca-600/20', 'border-finca-500/40', 'bg-cereza-600/20', 'border-cereza-500/40');
+      if (isCorrect) {
+        SoundFX.success();
+        GameState.streak++;
+        GameState.maxStreak = Math.max(GameState.maxStreak, GameState.streak);
+        applyDelta({ calidad: 0.4, reputacion: 2 });
+        spawn3DBurst(new THREE.Vector3(-10, 3, -5), 0x4F8A63);
+        fbEl.classList.add('bg-finca-600/20', 'border', 'border-finca-500/40');
+        fbEl.innerHTML = `<strong>✓ ¡Diagnóstico acertado!</strong> ${card.explanation}`;
+      } else {
+        SoundFX.error();
+        GameState.streak = 0;
+        GameState.perfectFoda = false;
+        applyDelta({ reputacion: -2 });
+        triggerCameraShake();
+        fbEl.classList.add('bg-cereza-600/20', 'border', 'border-cereza-500/40');
+        fbEl.innerHTML = `<strong>✕ Clasificación imprecisa:</strong> ${card.explanation}`;
+      }
+
+      GameState.fodaIndex++;
+      if (GameState.fodaIndex < activeFodaDeck.length) {
+        renderFodaCard();
+      } else {
+        // Completed FODA! Transition to Stage 2 after brief pause
+        document.getElementById('foda-active-card').innerHTML = `
+          <div class="text-center py-2">
+            <div class="text-2xl mb-1">🌱</div>
+            <div class="font-serif font-bold text-base">¡Matriz FODA Completada!</div>
+            <p class="text-xs opacity-80 mt-1">Preparando cuadrillas para la Cosecha Selectiva...</p>
+          </div>
+        `;
+        setTimeout(() => {
+          enterStage(2);
+        }, 1800);
+      }
+    }
+
+    /* =========================================================================
+       7. STAGES 2, 3, 4: SCENARIO ENGINE, LIFELINES & TIMER
+       ========================================================================= */
+    let currentShuffledOptions = [];
+    let scenarioAnswered = false;
+
+    function renderScenario() {
+      scenarioAnswered = false;
+      const list = STAGE_SCENARIOS[GameState.stage];
+      const sc = list[GameState.scenarioIndex];
+
+      document.getElementById('scenario-stage-label').textContent = `Nivel ${GameState.stage} · ${['', 'Diagnóstico', 'Cosecha Selectiva', 'Beneficiado y Secado', 'Tueste y Exportación'][GameState.stage]}`;
+      document.getElementById('scenario-counter').textContent = `Decisión ${GameState.scenarioIndex + 1}/${list.length}`;
+      document.getElementById('scenario-title').textContent = sc.title;
+      document.getElementById('scenario-context').textContent = sc.context;
+
+      document.getElementById('agronomist-hint-box').classList.add('hidden');
+      document.getElementById('scenario-feedback').classList.add('hidden');
+      document.getElementById('btn-next-step').classList.add('hidden');
+      document.getElementById('lifelines-bar').classList.remove('hidden');
+
+      // Update lifeline buttons state
+      ['5050', 'agronomist', 'time'].forEach(key => {
+        const btn = document.getElementById(`btn-ll-${key}`);
+        if (btn) {
+          btn.disabled = !GameState.lifelines[key];
+          btn.classList.toggle('opacity-40', !GameState.lifelines[key]);
+        }
+      });
+
+      // Shuffle options so answers are never predictable by position
+      currentShuffledOptions = [...sc.options].sort(() => Math.random() - 0.5);
+      const optBox = document.getElementById('scenario-options');
+      optBox.innerHTML = '';
+      const letters = ['A', 'B', 'C'];
+
+      currentShuffledOptions.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.id = `opt-btn-${idx}`;
+        btn.onclick = () => selectScenarioOption(idx);
+        btn.className = 'w-full text-left glass-card hover:bg-tueste-500/20 rounded-2xl p-3 sm:p-3.5 border border-tueste-500/25 transition flex items-start gap-3 cursor-pointer';
+        btn.innerHTML = `
+          <span class="w-6 h-6 rounded-lg bg-tueste-500/20 text-tueste-700 dark:text-tueste-300 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">${letters[idx]}</span>
+          <span class="text-xs sm:text-sm font-medium leading-snug">${opt.text}</span>
+        `;
+        optBox.appendChild(btn);
+      });
+
+      startScenarioTimer(45);
+    }
+
+    function startScenarioTimer(seconds) {
+      clearInterval(GameState.timerInterval);
+      GameState.timer = seconds;
+      const maxTime = seconds;
+      updateTimerUI(maxTime);
+
+      GameState.timerInterval = setInterval(() => {
+        if (scenarioAnswered || GameState.mode !== 'guided') {
+          clearInterval(GameState.timerInterval);
+          return;
+        }
+        GameState.timer--;
+        updateTimerUI(maxTime);
+        if (GameState.timer <= 0) {
+          clearInterval(GameState.timerInterval);
+          handleScenarioTimeout();
+        }
+      }, 1000);
+    }
+
+    function updateTimerUI(maxTime) {
+      document.getElementById('timer-text').textContent = `${GameState.timer}s`;
+      const pct = Math.max(0, Math.min(100, (GameState.timer / maxTime) * 100));
+      document.getElementById('timer-bar').style.width = `${pct}%`;
+    }
+
+    function handleScenarioTimeout() {
+      if (scenarioAnswered) return;
+      scenarioAnswered = true;
+      SoundFX.error();
+      GameState.streak = 0;
+      GameState.lives = Math.max(0, GameState.lives - 1);
+      GameState.noLivesLost = false;
+      applyDelta({ calidad: -1.5, reputacion: -8 });
+      triggerCameraShake();
+
+      const fb = document.getElementById('scenario-feedback');
+      fb.classList.remove('hidden');
+      fb.className = 'rounded-2xl p-3 mb-3 text-xs sm:text-sm leading-relaxed bg-cereza-600/20 border border-cereza-500/40';
+      fb.innerHTML = `<strong>⏱️ ¡Tiempo agotado!</strong> La indecisión en campo retrasó la operación. Se perdió 1 saco de cosecha.`;
+
+      highlightCorrectOption();
+      finishScenarioStepUI();
+    }
+
+    function selectScenarioOption(idx) {
+      if (scenarioAnswered) return;
+      scenarioAnswered = true;
+      clearInterval(GameState.timerInterval);
+
+      const chosen = currentShuffledOptions[idx];
+      const btn = document.getElementById(`opt-btn-${idx}`);
+      const fb = document.getElementById('scenario-feedback');
+      fb.classList.remove('hidden');
+
+      if (chosen.correct) {
+        SoundFX.success();
+        GameState.streak++;
+        GameState.maxStreak = Math.max(GameState.maxStreak, GameState.streak);
+        btn.classList.add('!bg-finca-600/30', '!border-finca-500');
+
+        // Streak bonus
+        const streakBonus = GameState.streak >= 2 ? 250 : 0;
+        applyDelta({
+          calidad: chosen.delta.calidad,
+          dinero: chosen.delta.dinero + streakBonus,
+          reputacion: chosen.delta.reputacion
+        });
+
+        const zoneTargets = {
+          2: new THREE.Vector3(-3.5, 2.5, 6.5),
+          3: new THREE.Vector3(5.5, 2.5, -4.5),
+          4: new THREE.Vector3(11.5, 3.0, 5.5)
+        };
+        spawn3DBurst(zoneTargets[GameState.stage], 0xD99B52);
+
+        fb.className = 'rounded-2xl p-3 mb-3 text-xs sm:text-sm leading-relaxed bg-finca-600/20 border border-finca-500/40';
+        fb.innerHTML = `<strong>✓ ¡Decisión Gerencial Óptima!</strong> ${chosen.feedback} ${streakBonus ? `<span class="font-bold text-amber-500">(+$${streakBonus} bono de racha 🔥)</span>` : ''}`;
+      } else {
+        SoundFX.error();
+        GameState.streak = 0;
+        GameState.lives = Math.max(0, GameState.lives - 1);
+        GameState.noLivesLost = false;
+        btn.classList.add('!bg-cereza-600/30', '!border-cereza-500');
+        applyDelta(chosen.delta);
+        triggerCameraShake();
+        highlightCorrectOption();
+
+        fb.className = 'rounded-2xl p-3 mb-3 text-xs sm:text-sm leading-relaxed bg-cereza-600/20 border border-cereza-500/40';
+        fb.innerHTML = `<strong>✕ Impacto Negativo en Taza:</strong> ${chosen.feedback}`;
+      }
+
+      finishScenarioStepUI();
+    }
+
+    function highlightCorrectOption() {
+      currentShuffledOptions.forEach((opt, i) => {
+        const b = document.getElementById(`opt-btn-${i}`);
+        if (b) {
+          b.disabled = true;
+          if (opt.correct) {
+            b.classList.add('!bg-finca-600/25', '!border-finca-500');
+          }
+        }
+      });
+    }
+
+    function finishScenarioStepUI() {
+      document.getElementById('lifelines-bar').classList.add('hidden');
+      const nextBtn = document.getElementById('btn-next-step');
+      nextBtn.classList.remove('hidden');
+
+      if (GameState.lives <= 0) {
+        nextBtn.textContent = 'Ver Evaluación de Cosecha →';
+      } else {
+        const isLastInStage = GameState.scenarioIndex >= STAGE_SCENARIOS[GameState.stage].length - 1;
+        if (isLastInStage && GameState.stage === 4) {
+          nextBtn.textContent = '🏆 Finalizar y Exportar Lote →';
+        } else if (isLastInStage) {
+          nextBtn.textContent = `Avanzar a Etapa ${GameState.stage + 1} →`;
+        } else {
+          nextBtn.textContent = 'Siguiente Decisión →';
+        }
+      }
+    }
+
+    function advanceSimulationStep() {
+      SoundFX.click();
+      if (GameState.lives <= 0) {
+        showResultsScreen();
+        return;
+      }
+
+      const list = STAGE_SCENARIOS[GameState.stage];
+      if (GameState.scenarioIndex < list.length - 1) {
+        GameState.scenarioIndex++;
+        renderScenario();
+      } else if (GameState.stage < 4) {
+        enterStage(GameState.stage + 1);
+      } else {
+        showResultsScreen();
+      }
+    }
+
+    function useLifeline(type) {
+      if (scenarioAnswered || !GameState.lifelines[type]) return;
+      SoundFX.pop3D();
+      GameState.lifelines[type] = false;
+
+      if (type === '5050') {
+        document.getElementById('btn-ll-5050').disabled = true;
+        document.getElementById('btn-ll-5050').classList.add('opacity-40');
+        const wrongIndices = currentShuffledOptions
+          .map((o, idx) => (!o.correct ? idx : -1))
+          .filter(idx => idx !== -1);
+        if (wrongIndices.length > 0) {
+          const toHide = wrongIndices[0];
+          const btn = document.getElementById(`opt-btn-${toHide}`);
+          btn.disabled = true;
+          btn.classList.add('opacity-30', 'line-through', 'pointer-events-none');
+        }
+        spawnFloatingBadge('✂️ Opción no viable descartada', 'bg-tueste-600 text-white');
+      } else if (type === 'agronomist') {
+        document.getElementById('btn-ll-agronomist').disabled = true;
+        document.getElementById('btn-ll-agronomist').classList.add('opacity-40');
+        const sc = STAGE_SCENARIOS[GameState.stage][GameState.scenarioIndex];
+        document.getElementById('agronomist-hint-text').textContent = sc.hint;
+        document.getElementById('agronomist-hint-box').classList.remove('hidden');
+      } else if (type === 'time') {
+        document.getElementById('btn-ll-time').disabled = true;
+        document.getElementById('btn-ll-time').classList.add('opacity-40');
+        GameState.timer += 20;
+        updateTimerUI(Math.max(45, GameState.timer));
+        spawnFloatingBadge('⏳ +20 segundos añadidos', 'bg-finca-600 text-white');
+      }
+    }
+
+    /* =========================================================================
+       8. FINAL RESULTS SCREEN & ACHIEVEMENTS
+       ========================================================================= */
+    function showResultsScreen() {
+      clearInterval(GameState.timerInterval);
+      GameState.mode = 'results';
+      SoundFX.fanfare();
+      focusCameraZone(0);
+
+      document.getElementById('game-hud').classList.add('hidden');
+      document.getElementById('results-screen').classList.remove('hidden');
+
+      // Calculate star rating
+      let stars = 1;
+      if (GameState.lives > 0) {
+        if (GameState.calidad >= 87 && GameState.dinero >= 12500 && GameState.reputacion >= 80) stars = 5;
+        else if (GameState.calidad >= 84 && GameState.dinero >= 10500) stars = 4;
+        else if (GameState.calidad >= 81) stars = 3;
+        else stars = 2;
+      }
+
+      const titles = {
+        5: '¡Lote Presidencial Taza de Excelencia!',
+        4: '¡Café de Especialidad de Alta Demanda!',
+        3: 'Cosecha Exportable con Buen Perfil',
+        2: 'Lote Comercial con Áreas de Mejora',
+        1: 'Cosecha Comprometida en Campo'
+      };
+
+      document.getElementById('res-title').textContent = titles[stars];
+      document.getElementById('res-stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(5 - stars);
+      document.getElementById('res-calidad').textContent = `${GameState.calidad.toFixed(1)} pts`;
+      document.getElementById('res-dinero').textContent = `$${GameState.dinero.toLocaleString('en-US')}`;
+      document.getElementById('res-reputacion').textContent = `${GameState.reputacion}%`;
+
+      // Achievements
+      const achList = [];
+      if (GameState.perfectFoda) achList.push('🧠 Estratega FODA Impecable');
+      if (GameState.calidad >= 86) achList.push('☕ Maestro Q-Grader (+86 pts)');
+      if (GameState.dinero >= 13000) achList.push('💼 Finanzas de Finca Sostenible');
+      if (GameState.noLivesLost && GameState.lives === 3) achList.push('🛡️ Cosecha Sin Pérdidas');
+      if (GameState.maxStreak >= 3) achList.push(`🔥 Racha Gerencial x${GameState.maxStreak}`);
+      if (GameState.visitedHotspots.size >= 2) achList.push('🧭 Explorador Agroindustrial 3D');
+      if (achList.length === 0) achList.push('🌱 Primera Cosecha Completada');
+
+      const achContainer = document.getElementById('res-achievements');
+      achContainer.innerHTML = achList.map(a => `
+        <span class="px-3 py-1.5 rounded-xl glass-card text-xs font-bold border border-tueste-500/30">${a}</span>
+      `).join('');
+
+      // Populate FODA Summary
+      ['F', 'O', 'D', 'A'].forEach(cat => {
+        const ul = document.getElementById(`summary-${cat}`);
+        const items = FODA_CARDS.filter(c => c.category === cat);
+        ul.innerHTML = items.map(item => `<li>${item.text}</li>`).join('');
+      });
+    }
+
+    /* =========================================================================
+       9. THREE.JS REAL-TIME 3D DIORAMA ENGINE
+       ========================================================================= */
+    let scene, camera, renderer, controls;
+    let sunLight, hemiLight, ambientLight;
+    let interactiveCherries = [];
+    let leavesMeshes = [];
+    let cloudGroups = [];
+    let birds = [];
+    let steamParticles = [];
+    let burstParticles = [];
+    let roasterDrum = null;
+    window.parchmentMeshes = [];
+    window.roasterSpeedMultiplier = 1.0;
+
+    // Camera transition state
+    const cameraTargetPos = new THREE.Vector3(0, 18, 26);
+    const cameraLookAtTarget = new THREE.Vector3(0, 1.5, 0);
+    let isCameraTransitioning = false;
+    let shakeIntensity = 0;
+
+    const CAMERA_ZONES = {
+      0: { pos: new THREE.Vector3(0, 19, 27), target: new THREE.Vector3(0, 1.5, 0) },       // Panorámica
+      1: { pos: new THREE.Vector3(-15, 9.5, 3), target: new THREE.Vector3(-10, 2.2, -5.5) }, // 1. Cafetal Volcánico
+      2: { pos: new THREE.Vector3(-4.5, 7.5, 14.5), target: new THREE.Vector3(-3.5, 1.6, 6) },// 2. Cosecha Selectiva
+      3: { pos: new THREE.Vector3(6.5, 8.5, 4.5), target: new THREE.Vector3(5.5, 1.4, -4.5) },// 3. Beneficio y Secado
+      4: { pos: new THREE.Vector3(14, 8.5, 14.5), target: new THREE.Vector3(11.5, 1.8, 5.5) } // 4. Tostaduría y Lab
+    };
+
+    function focusCameraZone(zoneId) {
+      const z = CAMERA_ZONES[zoneId] || CAMERA_ZONES[0];
+      cameraTargetPos.copy(z.pos);
+      cameraLookAtTarget.copy(z.target);
+      isCameraTransitioning = true;
+    }
+
+    function triggerCameraShake() {
+      shakeIntensity = 0.45;
+    }
+
+    function init3DWorld() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x16281d, 0.015);
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.copy(CAMERA_ZONES[0].pos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2.15;
+      controls.minDistance = 6;
+      controls.maxDistance = 42;
+      controls.target.copy(CAMERA_ZONES[0].target);
+      controls.addEventListener('start', () => {
+        isCameraTransitioning = false;
+      });
+
+      // Lighting
+      ambientLight = new THREE.AmbientLight(0xffeedd, 0.45);
+      scene.add(ambientLight);
+
+      hemiLight = new THREE.HemisphereLight(0xffe6c7, 0x243b2b, 0.65);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(0xffcf87, 1.35);
+      sunLight.position.set(18, 28, 16);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 75;
+      const d = 24;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      buildDioramaBase();
+      buildVolcanoAndCafetal();
+      buildHarvestStation();
+      buildBeneficioAndBeds();
+      buildRoasteryAndLab();
+      buildAtmosphereAndBirds();
+      createHotspotElements();
+
+      updateSceneLighting(document.documentElement.classList.contains('dark'));
+
+      // Raycasting for 3D Cherry Clicks
+      setup3DRaycaster();
+
+      window.addEventListener('resize', onWindowResize);
+      animate3D();
+    }
+
+    function updateSceneLighting(isDark) {
+      if (!scene) return;
+      if (isDark) {
+        // Golden Sunset / Twilight in Salvadoran Highlands
+        scene.background = new THREE.Color(0x16241c);
+        scene.fog.color.setHex(0x16241c);
+        sunLight.color.setHex(0xffb469);
+        sunLight.intensity = 1.25;
+        hemiLight.color.setHex(0xffb87a);
+        hemiLight.groundColor.setHex(0x172b1e);
+        ambientLight.intensity = 0.45;
+      } else {
+        // Crisp Morning Highland Sun
+        scene.background = new THREE.Color(0xdcebf2);
+        scene.fog.color.setHex(0xdcebf2);
+        sunLight.color.setHex(0xfff5e4);
+        sunLight.intensity = 1.45;
+        hemiLight.color.setHex(0xffffff);
+        hemiLight.groundColor.setHex(0x3a6347);
+        ambientLight.intensity = 0.55;
+      }
+    }
+
+    function update3DEnvironmentByState() {
+      // Dynamically adjust leaf health color based on Calidad
+      const healthRatio = Math.max(0, Math.min(1, (GameState.calidad - 75) / 14));
+      leavesMeshes.forEach(mesh => {
+        // Interpolate from yellowish olive to lush emerald finca green
+        const hue = 0.16 + healthRatio * 0.19; // 0.16 yellow-green -> 0.35 deep green
+        const sat = 0.52 + healthRatio * 0.15;
+        const light = 0.32 + healthRatio * 0.06;
+        mesh.material.color.setHSL(hue, sat, light);
+      });
+    }
+
+    /* --- 3D ARCHITECTURE BUILDERS --- */
+    function buildDioramaBase() {
+      // Tactile wooden/earth diorama plinth
+      const baseGeo = new THREE.CylinderGeometry(20, 21.2, 2.2, 48);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x4a3121, roughness: 0.85 });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.y = -1.1;
+      baseMesh.receiveShadow = true;
+      scene.add(baseMesh);
+
+      // Rich volcanic topsoil surface
+      const topGeo = new THREE.CylinderGeometry(19.8, 19.8, 0.35, 48);
+      const topMat = new THREE.MeshStandardMaterial({ color: 0x3b593f, roughness: 0.9 });
+      const topMesh = new THREE.Mesh(topGeo, topMat);
+      topMesh.position.y = 0.1;
+      topMesh.receiveShadow = true;
+      scene.add(topMesh);
+
+      // Winding dirt path connecting all 4 stages
+      const pathCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-10, 0.3, -5),
+        new THREE.Vector3(-4, 0.3, 5),
+        new THREE.Vector3(4, 0.3, -3),
+        new THREE.Vector3(11, 0.3, 5)
+      ]);
+      const pathPoints = pathCurve.getPoints(40);
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc9b393, roughness: 0.9 });
+      pathPoints.forEach((pt, idx) => {
+        const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.12, 8), stoneMat);
+        stone.position.set(pt.x + Math.sin(idx) * 0.2, 0.28, pt.z);
+        stone.receiveShadow = true;
+        scene.add(stone);
+      });
+    }
+
+    function buildVolcanoAndCafetal() {
+      // Stylized Salvadoran Volcanic Peak in back-left
+      const volcanoGeo = new THREE.ConeGeometry(7.5, 9.5, 24);
+      const volcanoMat = new THREE.MeshStandardMaterial({ color: 0x2d4a36, roughness: 0.92, flatShading: true });
+      const volcano = new THREE.Mesh(volcanoGeo, volcanoMat);
+      volcano.position.set(-12, 4.5, -10);
+      volcano.castShadow = true;
+      volcano.receiveShadow = true;
+      scene.add(volcano);
+
+      // Crater rim
+      const crater = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.5, 2.2, 0.8, 16),
+        new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.95 })
+      );
+      crater.position.set(-12, 9.1, -10);
+      scene.add(crater);
+
+      // Shade Trees (Ingas / Pepetos)
+      const treeCoords = [
+        [-13, -4], [-8, -9], [-14, 1], [-6, -2]
+      ];
+      treeCoords.forEach(([x, z]) => {
+        const group = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.35, 3.8, 8),
+          new THREE.MeshStandardMaterial({ color: 0x5e3d28, roughness: 0.9 })
+        );
+        trunk.position.y = 1.9;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const canopy = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(2.1, 1),
+          new THREE.MeshStandardMaterial({ color: 0x2a5c39, roughness: 0.85, flatShading: true })
+        );
+        canopy.scale.set(1.3, 0.65, 1.3);
+        canopy.position.y = 4.1;
+        canopy.castShadow = true;
+        group.add(canopy);
+
+        group.position.set(x, 0.2, z);
+        scene.add(group);
+      });
+
+      // Coffee Bushes (Cafetos) with Interactive Red & Green Cherries
+      const bushCoords = [
+        [-11.5, -5.5], [-9.5, -6.2], [-12.5, -2.5], [-9.2, -3.2],
+        [-7.5, -4.8], [-11.0, -0.5], [-5.2, 4.8], [-2.5, 5.2], [-4.0, 7.5]
+      ];
+
+      bushCoords.forEach(([bx, bz], bIdx) => {
+        const bushGroup = new THREE.Group();
+        bushGroup.position.set(bx, 0.25, bz);
+
+        // Stem
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.14, 1.3, 6),
+          new THREE.MeshStandardMaterial({ color: 0x4d321e })
+        );
+        stem.position.y = 0.65;
+        bushGroup.add(stem);
+
+        // Foliage tiers
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b6b4b, roughness: 0.75, flatShading: true });
+        leavesMeshes.push(leafMat ? { material: leafMat } : null);
+
+        [0.85, 1.35, 1.75].forEach((h, tIdx) => {
+          const r = 0.95 - tIdx * 0.22;
+          const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), leafMat);
+          foliage.position.y = h;
+          foliage.castShadow = true;
+          foliage.receiveShadow = true;
+          bushGroup.add(foliage);
+        });
+
+        // Add 5 clickable coffee cherries per bush
+        for (let c = 0; c < 5; c++) {
+          const angle = (c / 5) * Math.PI * 2 + bIdx;
+          const radius = 0.72 + (c % 2) * 0.16;
+          const height = 0.85 + (c % 3) * 0.35;
+          // Mostly ripe red cherries, some unripe green in Zone 2
+          const isGreen = (bIdx >= 6 && c === 0);
+          const cherryMat = new THREE.MeshStandardMaterial({
+            color: isGreen ? 0x6ab04c : 0xc82333,
+            roughness: 0.35,
+            metalness: 0.1
+          });
+          const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), cherryMat);
+          cherry.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+          cherry.userData = {
+            type: 'cherry',
+            ripe: !isGreen,
+            harvested: false,
+            origScale: 1
+          };
+          bushGroup.add(cherry);
+          interactiveCherries.push(cherry);
+        }
+
+        scene.add(bushGroup);
+      });
+    }
+
+    function buildHarvestStation() {
+      // Zone 2: Weighing scale, woven harvest baskets & burlap sacks
+      const group = new THREE.Group();
+      group.position.set(-3.5, 0.25, 6.5);
+
+      // Wooden weighing platform
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.25, 2.4),
+        new THREE.MeshStandardMaterial({ color: 0x7c5032, roughness: 0.85 })
+      );
+      deck.position.y = 0.12;
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      group.add(deck);
+
+      // Harvest Baskets filled with red cherries
+      [-0.8, 0.7].forEach((ox, idx) => {
+        const basket = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.32, 0.65, 14),
+          new THREE.MeshStandardMaterial({ color: 0xb8864b, roughness: 0.85 })
+        );
+        basket.position.set(ox, 0.55, idx === 0 ? 0.3 : -0.3);
+        basket.castShadow = true;
+        group.add(basket);
+
+        const cherriesTop = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 12, 8),
+          new THREE.MeshStandardMaterial({ color: 0xb82932, roughness: 0.45 })
+        );
+        cherriesTop.scale.set(1, 0.4, 1);
+        cherriesTop.position.set(ox, 0.86, idx === 0 ? 0.3 : -0.3);
+        group.add(cherriesTop);
+      });
+
+      // Tripodal Scale Post
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.6 })
+      );
+      pole.position.set(0, 1.2, -0.7);
+      group.add(pole);
+
+      scene.add(group);
+    }
+
+    function buildBeneficioAndBeds() {
+      // Zone 3: Wet Mill Fermentation Tanks + Raised African Drying Beds
+      const group = new THREE.Group();
+      group.position.set(5.5, 0.25, -4.5);
+
+      // Fermentation tank with turquoise water
+      const tankWall = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 1.1, 2.0),
+        new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.8 })
+      );
+      tankWall.position.set(-2.2, 0.55, -1.2);
+      tankWall.castShadow = true;
+      group.add(tankWall);
+
+      const water = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.15, 1.7),
+        new THREE.MeshStandardMaterial({ color: 0x48b5c4, roughness: 0.2, metalness: 0.1 })
+      );
+      water.position.set(-2.2, 1.06, -1.2);
+      group.add(water);
+
+      // 3 Raised African Drying Beds (Camas Africanas)
+      for (let i = 0; i < 3; i++) {
+        const bedX = 1.2;
+        const bedZ = -2.2 + i * 1.9;
+
+        // Frame
+        const frame = new THREE.Mesh(
+          new THREE.BoxGeometry(3.4, 0.16, 1.3),
+          new THREE.MeshStandardMaterial({ color: 0x6e472b, roughness: 0.85 })
+        );
+        frame.position.set(bedX, 0.85, bedZ);
+        frame.castShadow = true;
+        group.add(frame);
+
+        // Legs
+        [[-1.5, -0.5], [1.5, -0.5], [-1.5, 0.5], [1.5, 0.5]].forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.06, 0.06, 0.85, 6),
+            new THREE.MeshStandardMaterial({ color: 0x4f311c })
+          );
+          leg.position.set(bedX + lx, 0.42, bedZ + lz);
+          group.add(leg);
+        });
+
+        // Drying Parchment Coffee Layer
+        const parchMat = new THREE.MeshStandardMaterial({ color: 0xe6cfa8, roughness: 0.75 });
+        const parch = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.12, 1.1), parchMat);
+        parch.position.set(bedX, 0.96, bedZ);
+        group.add(parch);
+        window.parchmentMeshes.push(parch);
+      }
+
+      scene.add(group);
+    }
+
+    function buildRoasteryAndLab() {
+      // Zone 4: Specialty Roastery, Rotating Drum Roaster, Cupping Table & Export Sacks
+      const group = new THREE.Group();
+      group.position.set(11.5, 0.25, 5.5);
+
+      // Timber & Brick Roastery Pavilion Floor
+      const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 0.24, 4.8),
+        new THREE.MeshStandardMaterial({ color: 0x593a27, roughness: 0.8 })
+      );
+      floor.position.y = 0.12;
+      floor.receiveShadow = true;
+      group.add(floor);
+
+      // Back Wall with Warm Window Glow
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(5.4, 2.8, 0.25),
+        new THREE.MeshStandardMaterial({ color: 0xebd9be, roughness: 0.85 })
+      );
+      wall.position.set(0, 1.5, -2.1);
+      wall.castShadow = true;
+      group.add(wall);
+
+      // Slanted Terracotta Roof
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(6.0, 0.22, 5.3),
+        new THREE.MeshStandardMaterial({ color: 0x9e3b24, roughness: 0.75 })
+      );
+      roof.position.set(0, 3.1, 0);
+      roof.rotation.x = 0.12;
+      roof.castShadow = true;
+      group.add(roof);
+
+      // Drum Coffee Roaster (Copper & Cast Iron)
+      const roasterBase = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 1.1, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0x222629, metalness: 0.6, roughness: 0.4 })
+      );
+      roasterBase.position.set(-1.3, 0.75, -0.5);
+      roasterBase.castShadow = true;
+      group.add(roasterBase);
+
+      roasterDrum = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 1.15, 16),
+        new THREE.MeshStandardMaterial({ color: 0xc87533, metalness: 0.75, roughness: 0.25 })
+      );
+      roasterDrum.rotation.z = Math.PI / 2;
+      roasterDrum.position.set(-1.3, 1.45, -0.5);
+      group.add(roasterDrum);
+
+      // Cooling Tray
+      const tray = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65, 0.65, 0.22, 20),
+        new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.5 })
+      );
+      tray.position.set(-1.3, 0.9, 0.45);
+      group.add(tray);
+
+      // Chimney Pipe
+      const chimney = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 2.6, 12),
+        new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.7 })
+      );
+      chimney.position.set(-1.3, 2.5, -0.8);
+      group.add(chimney);
+
+      // SCA Cupping Table with Porcelain Bowls
+      const table = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 0.12, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0x8f5b38, roughness: 0.6 })
+      );
+      table.position.set(1.2, 0.95, 0.2);
+      group.add(table);
+
+      const cupMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+      [-0.45, 0, 0.45].forEach(cx => {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.09, 0.14, 12), cupMat);
+        cup.position.set(1.2 + cx, 1.08, 0.2);
+        group.add(cup);
+      });
+
+      // Stacked Export Jute Sacks ("EL SALVADOR SPECIALTY")
+      const sackMat = new THREE.MeshStandardMaterial({ color: 0xc4a47c, roughness: 0.92 });
+      [[1.6, 0.45, -1.3], [1.6, 0.85, -1.3], [0.8, 0.45, -1.3]].forEach(([sx, sy, sz]) => {
+        const sack = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.38, 0.52), sackMat);
+        sack.position.set(sx, sy, sz);
+        sack.castShadow = true;
+        group.add(sack);
+      });
+
+      scene.add(group);
+    }
+
+    function buildAtmosphereAndBirds() {
+      // Soft Floating Low-Poly Clouds
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.9,
+        transparent: true,
+        opacity: 0.85
+      });
+
+      [[-10, 12, -8], [4, 13.5, -10], [11, 11.5, 2], [-6, 12.5, 9]].forEach(([cx, cy, cz], idx) => {
+        const cGroup = new THREE.Group();
+        [0, 1.1, -1.0].forEach((ox, pIdx) => {
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(1.2 - pIdx * 0.2, 1), cloudMat);
+          puff.position.set(ox, pIdx === 0 ? 0.2 : 0, (pIdx % 2) * 0.4);
+          cGroup.add(puff);
+        });
+        cGroup.position.set(cx, cy, cz);
+        cGroup.userData = { speed: 0.25 + idx * 0.08, baseX: cx };
+        scene.add(cGroup);
+        cloudGroups.push(cGroup);
+      });
+
+      // Gentle Soaring Highland Birds
+      const birdMat = new THREE.MeshBasicMaterial({ color: 0x2b1d14, side: THREE.DoubleSide });
+      for (let i = 0; i < 4; i++) {
+        const bGroup = new THREE.Group();
+        const wingGeo = new THREE.PlaneGeometry(0.45, 0.14);
+        const leftWing = new THREE.Mesh(wingGeo, birdMat);
+        leftWing.position.x = -0.22;
+        const rightWing = new THREE.Mesh(wingGeo, birdMat);
+        rightWing.position.x = 0.22;
+        bGroup.add(leftWing, rightWing);
+        bGroup.userData = {
+          angle: (i / 4) * Math.PI * 2,
+          radius: 9 + i * 2.2,
+          height: 8.5 + (i % 2) * 2,
+          leftWing,
+          rightWing
+        };
+        scene.add(bGroup);
+        birds.push(bGroup);
+      }
+
+      // Aromatic Roaster Smoke Particles
+      const smokeMat = new THREE.MeshBasicMaterial({
+        color: 0xf5e6d3,
+        transparent: true,
+        opacity: 0.45
+      });
+      for (let i = 0; i < 12; i++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), smokeMat.clone());
+        p.position.set(10.2, 4.1 + i * 0.25, 4.7);
+        p.userData = { offset: i * 0.35 };
+        scene.add(p);
+        steamParticles.push(p);
+      }
+    }
+
+    function spawn3DBurst(originVec, hexColor = 0xD99B52) {
+      const geo = new THREE.OctahedronGeometry(0.16, 0);
+      for (let i = 0; i < 18; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 1 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(originVec);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1.8 + Math.random() * 3.2;
+        mesh.userData = {
+          vel: new THREE.Vector3(Math.cos(angle) * speed, 2.5 + Math.random() * 3.5, Math.sin(angle) * speed),
+          life: 1.0
+        };
+        scene.add(mesh);
+        burstParticles.push(mesh);
+      }
+    }
+
+    /* --- 3D RAYCASTER FOR CHERRY CLICKING --- */
+    function setup3DRaycaster() {
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', (e) => {
+        downPos = { x: e.clientX, y: e.clientY };
+      });
+
+      dom.addEventListener('pointerup', (e) => {
+        const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (dist > 6) return; // Ignore orbit drag
+
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        const hits = raycaster.intersectObjects(interactiveCherries, false);
+        if (hits.length > 0) {
+          const cherry = hits[0].object;
+          handleCherryClick(cherry);
+        }
+      });
+    }
+
+    function handleCherryClick(cherry) {
+      if (cherry.userData.harvested) return;
+
+      const worldPos = new THREE.Vector3();
+      cherry.getWorldPosition(worldPos);
+
+      if (!cherry.userData.ripe) {
+        SoundFX.error();
+        spawnFloatingBadge('⚠️ Cereza verde (inmadura): evítala para no dañar la taza', 'bg-cereza-600 text-white');
+        return;
+      }
+
+      cherry.userData.harvested = true;
+      cherry.visible = false;
+      SoundFX.pop3D();
+      spawn3DBurst(worldPos, 0xDC3B45);
+
+      if (GameState.mode === 'guided' && (GameState.stage === 1 || GameState.stage === 2) && !GameState.miniCompleted) {
+        GameState.miniProgress++;
+        const label = document.getElementById('cherry-count-label');
+        const status = document.getElementById('mini-task-status');
+        if (label) label.textContent = `${GameState.miniProgress} / ${GameState.miniTarget}`;
+        if (status) status.textContent = `${GameState.miniProgress}/${GameState.miniTarget}`;
+
+        if (GameState.miniProgress >= GameState.miniTarget) {
+          GameState.miniCompleted = true;
+          SoundFX.success();
+          applyDelta({ calidad: 1.0, dinero: 350 });
+          spawnFloatingBadge('🍒 ¡Muestra de cerezas maduras completada! (+1.0 Calidad)', 'bg-finca-600 text-white');
+        } else {
+          spawnFloatingBadge(`🍒 Cereza óptima 22° Brix (${GameState.miniProgress}/${GameState.miniTarget})`, 'bg-cereza-600 text-white');
+        }
+      } else {
+        spawnFloatingBadge('🍒 Cereza Pacamara madura (22° Brix)', 'bg-cereza-600 text-white');
+      }
+    }
+
+    /* --- 3D PROJECTED HOTSPOTS --- */
+    const hotspotElements = [];
+
+    function createHotspotElements() {
+      const layer = document.getElementById('hotspots-layer');
+      layer.innerHTML = '';
+      HOTSPOTS_DATA.forEach(hs => {
+        const btn = document.createElement('button');
+        btn.className = 'hotspot-marker group flex items-center gap-1.5 cursor-pointer';
+        btn.onclick = () => openHotspotModal(hs);
+        btn.innerHTML = `
+          <span class="relative flex h-7 w-7 items-center justify-center">
+            <span class="hotspot-pulse absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-6 w-6 bg-gradient-to-br from-cereza-600 to-tueste-600 text-white text-xs font-bold items-center justify-center shadow-lg border border-white/60">✦</span>
+          </span>
+          <span class="hidden sm:inline-block px-2.5 py-1 rounded-full glass-panel text-[11px] font-bold text-tueste-800 dark:text-pergamino-50 shadow-md whitespace-nowrap">
+            ${hs.title.split(' ')[0]} ${hs.title.split(' ')[1] || ''}
+          </span>
+        `;
+        layer.appendChild(btn);
+        hotspotElements.push({ el: btn, pos: new THREE.Vector3(hs.pos.x, hs.pos.y, hs.pos.z) });
+      });
+    }
+
+    function updateHotspotsProjection() {
+      const widthHalf = window.innerWidth / 2;
+      const heightHalf = window.innerHeight / 2;
+
+      hotspotElements.forEach(item => {
+        const projected = item.pos.clone().project(camera);
+        // Hide if behind camera
+        if (projected.z > 1) {
+          item.el.style.opacity = '0';
+          item.el.style.pointerEvents = 'none';
+          return;
+        }
+        const x = (projected.x * widthHalf) + widthHalf;
+        const y = -(projected.y * heightHalf) + heightHalf;
+
+        // Keep away from top HUD bar
+        if (y < 68 || x < 10 || x > window.innerWidth - 10 || y > window.innerHeight - 10) {
+          item.el.style.opacity = '0';
+          item.el.style.pointerEvents = 'none';
+        } else {
+          item.el.style.opacity = '1';
+          item.el.style.pointerEvents = 'auto';
+          item.el.style.left = `${x}px`;
+          item.el.style.top = `${y}px`;
+        }
+      });
+    }
+
+    function openHotspotModal(hs) {
+      SoundFX.pop3D();
+      focusCameraZone(hs.zone);
+      document.getElementById('hs-category').textContent = hs.category;
+      document.getElementById('hs-title').textContent = hs.title;
+      document.getElementById('hs-desc').textContent = hs.desc;
+
+      const bonusBox = document.getElementById('hs-bonus-box');
+      if (!GameState.visitedHotspots.has(hs.id)) {
+        GameState.visitedHotspots.add(hs.id);
+        document.getElementById('hs-bonus-text').textContent = `¡Bonificación técnica desbloqueada! (${hs.bonus})`;
+        bonusBox.classList.remove('hidden');
+        if (GameState.mode === 'guided') {
+          applyDelta(hs.effect);
+        }
+      } else {
+        document.getElementById('hs-bonus-text').textContent = 'Punto técnico ya inspeccionado en esta cosecha.';
+      }
+
+      document.getElementById('hotspot-modal').classList.remove('hidden');
+    }
+
+    function closeHotspotModal() {
+      SoundFX.click();
+      document.getElementById('hotspot-modal').classList.add('hidden');
+    }
+
+    /* --- MAIN ANIMATION LOOP --- */
+    const clock = new THREE.Clock();
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // Smooth Camera Transitions
+      if (isCameraTransitioning) {
+        camera.position.lerp(cameraTargetPos, 0.055);
+        controls.target.lerp(cameraLookAtTarget, 0.065);
+        if (camera.position.distanceTo(cameraTargetPos) < 0.15) {
+          isCameraTransitioning = false;
+        }
+      }
+
+      // Camera error shake
+      if (shakeIntensity > 0.005) {
+        camera.position.x += (Math.random() - 0.5) * shakeIntensity;
+        camera.position.y += (Math.random() - 0.5) * shakeIntensity;
+        shakeIntensity *= 0.88;
+      }
+
+      // Animate Roaster Drum
+      if (roasterDrum) {
+        roasterDrum.rotation.x += dt * 2.2 * window.roasterSpeedMultiplier;
+      }
+
+      // Animate Aromatic Smoke
+      steamParticles.forEach(p => {
+        const cycle = (elapsed * 0.8 + p.userData.offset) % 1;
+        p.position.y = 4.0 + cycle * 2.6;
+        p.position.x = 10.2 + Math.sin(elapsed * 2 + p.userData.offset) * 0.25;
+        p.scale.setScalar(0.6 + cycle * 1.4);
+        p.material.opacity = (1 - cycle) * 0.45;
+      });
+
+      // Animate Clouds
+      cloudGroups.forEach(c => {
+        c.position.x = c.userData.baseX + Math.sin(elapsed * c.userData.speed) * 2.5;
+      });
+
+      // Animate Birds
+      birds.forEach(b => {
+        b.userData.angle += dt * 0.35;
+        const a = b.userData.angle;
+        const r = b.userData.radius;
+        b.position.set(Math.cos(a) * r, b.userData.height + Math.sin(a * 3) * 0.4, Math.sin(a) * r);
+        b.rotation.y = -a;
+        const flap = Math.sin(elapsed * 9 + a) * 0.45;
+        b.userData.leftWing.rotation.z = flap;
+        b.userData.rightWing.rotation.z = -flap;
+      });
+
+      // Animate 3D Burst Particles
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const bp = burstParticles[i];
+        bp.userData.life -= dt * 1.4;
+        bp.userData.vel.y -= 9.8 * dt;
+        bp.position.addScaledVector(bp.userData.vel, dt);
+        bp.rotation.x += dt * 6;
+        bp.rotation.y += dt * 6;
+        bp.material.opacity = Math.max(0, bp.userData.life);
+        if (bp.userData.life <= 0) {
+          scene.remove(bp);
+          bp.geometry.dispose();
+          bp.material.dispose();
+          burstParticles.splice(i, 1);
+        }
+      }
+
+      controls.update();
+      updateHotspotsProjection();
+      renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    window.onload = function () {
+      init3DWorld();
+    };
+  </script>
+</body>
+</html>
